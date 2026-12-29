@@ -1,0 +1,113 @@
+import { letters, numbers, order, course, introduced } from './morse.mjs'
+
+export const modes = {
+  lesson: 'Lesson',
+  listen: 'Listening',
+  send: 'Sending',
+  words: 'Word copy',
+  calls: 'Call signs',
+  review: 'Weak characters',
+  daily: 'Daily challenge',
+  benchmark: 'Speed test',
+  survival: 'Survival'
+}
+
+const words = `
+AM AN AS AT BE BY DO GO HE IF IN IS IT ME MY NO OF ON OR SO TO UP US WE
+AIR ANT ARM ART ASH ASK BAY BED BIG BOX BUS CAT CAR DAY DOG EAR END FAR
+FLY FOX FUN GET HAM HAT HOT ICE KEY KIT LOG LOW MAN MAP MAY NEW NOW OAK
+OLD ONE OUT OWN RUN SEA SKY SUN TEN THE TOP TWO USE VAN WAY WHO WIN YES
+BACK BIRD BLUE BOAT CALL CAMP COLD COPY CREW DAWN DECK ECHO FISH FIVE
+FLAG FOUR FROM GOOD HILL HOME HOPE INTO KEEP LAKE LAND LAST LEFT LINE
+LONG LOVE MOON MORE NEXT NINE OPEN OVER PATH PLAY RAIN READ ROAD ROCK
+SAFE SEND SHIP SLOW SNOW STAR STOP TEAM TEST TIME TONE TREE TURN WAVE
+WEST WILL WIND WIRE WORK YEAR AGAIN AUDIO BLACK BREAK BROWN CLEAR CLOUD
+COAST DELTA EIGHT FIELD FIRST GREEN HELLO HOTEL HOURS LIGHT NIGHT NORTH
+OCEAN POWER QUICK RADIO READY RIGHT RIVER ROGER SEVEN SHORT SOUND SOUTH
+SPEED START STORM THREE TRAIN WATER WHITE WORLD YOUNG ANSWER BRIDGE
+BRIGHT CHANGE COURSE FLIGHT FRIEND GARDEN LETTER LISTEN NUMBER ORANGE
+REPORT RETURN SIGNAL SILENT SILVER SPRING STRONG SUMMER THANKS TOWER
+WINTER WEATHER STATION MESSAGE MORNING EVENING
+`
+  .trim()
+  .split(/\s+/)
+const phrases = [
+  'GOOD MORNING',
+  'HOW ARE YOU',
+  'ALL CLEAR',
+  'SEE YOU SOON',
+  'ON MY WAY',
+  'SEND AGAIN',
+  'READ YOU WELL',
+  'COME IN',
+  'OVER AND OUT',
+  'THANK YOU',
+  'CALL ME LATER',
+  'STAND BY',
+  'HAVE A GOOD DAY',
+  'BEST WISHES',
+  'GOOD NIGHT',
+  'STRONG SIGNAL',
+  'NICE TO MEET YOU',
+  'CLEAR SKIES',
+  'WELL DONE',
+  'LIGHT RAIN'
+]
+
+// Deterministic daily draws. Separate from practice and assessment randomness.
+export function seeded(seed) {
+  let n = 1
+  for (const c of seed) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0
+  return () => (n = (Math.imul(1664525, n) + 1013904223) >>> 0) / 2 ** 32
+}
+
+export const survivalSize = (index) => 1 + Math.floor(index / 4)
+export const lives = (rows) => 3 - rows.filter((row) => row.target !== row.answer).length
+export const finished = (run) =>
+  run.rows.length === run.questions.length || (run.mode === 'survival' && !lives(run.rows))
+
+export function prompts(
+  { mode, lesson, day, pool, count = 10, size = 1, level = 'short', weak = [] },
+  random = Math.random
+) {
+  if (mode === 'daily') random = seeded(day)
+  const pick = (set) => set[Math.floor(random() * set.length)]
+  const group = (set, length) => Array.from({ length }, () => pick(set)).join('')
+  if (mode === 'survival') return Array.from({ length: 20 }, (_, i) => group(course(lesson), survivalSize(i)))
+  if (mode === 'benchmark') return Array.from({ length: 5 }, () => group(pool, 5))
+  if (mode === 'calls')
+    return Array.from(
+      { length: count },
+      () =>
+        pick(['G', 'M', 'W', 'K', 'N', 'VK', 'DL', 'F', 'JA', 'VE']) +
+        pick(numbers) +
+        group(letters, 2 + Math.floor(random() * 2))
+    )
+  if (mode === 'words') {
+    const set =
+      level === 'phrases' ? phrases : words.filter((w) => (level === 'short' ? w.length <= 4 : w.length > 4))
+    const results = []
+    while (results.length < count) {
+      const word = pick(set)
+      if (!results.includes(word)) results.push(word)
+    }
+    return results
+  }
+  if (mode === 'daily')
+    return Array.from({ length: 10 }, (_, i) => group(course(lesson), 1 + Math.floor(i / 3)))
+  if (mode !== 'lesson') return Array.from({ length: count }, () => group(pool, size))
+
+  // Guarantee exposure to the new sound while revisiting the learned set.
+  const fresh = introduced(lesson)
+  const known = course(lesson)
+  const bag = [...known, ...weak.filter((c) => known.includes(c))].join('')
+  const queue = [...fresh, ...fresh, ...fresh]
+  const draw = () => (queue.length ? queue.splice(Math.floor(random() * queue.length), 1)[0] : pick(bag))
+  const groups = Array.from({ length: 10 }, (_, i) => {
+    const length = Math.min(4, 1 + Math.floor((lesson - 1) / 6)) + Number(i >= 6)
+    return Array.from({ length }, draw)
+  })
+  // Shuffle individual symbols to avoid predictable positions.
+  const chars = groups.flat()
+  return groups.map((row) => row.map(() => chars.splice(Math.floor(random() * chars.length), 1)[0]).join(''))
+}

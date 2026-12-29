@@ -1,0 +1,262 @@
+import { codes, course, introduced, lessons, order, decode } from './morse.mjs'
+import { modes, prompts, survivalSize } from './drills.mjs'
+
+export const dayAt = (time, zone) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(time)
+export function shiftDay(day, offset) {
+  const date = new Date(day + 'T12:00Z')
+  date.setUTCDate(date.getUTCDate() + offset)
+  return date.toISOString().slice(0, 10)
+}
+
+export function levelAt(sessions, before) {
+  const completed = Math.max(
+    0,
+    ...sessions.filter((s) => s.passed && (!before || s.day < before)).map((s) => s.lesson)
+  )
+  return { completed, lesson: Math.min(lessons, completed + 1) }
+}
+
+// Align insertions and omissions so a missed letter doesn't spoil the entire word.
+export function align(expected, answer) {
+  const costs = Array.from({ length: expected.length + 1 }, (_, i) =>
+    Array.from({ length: answer.length + 1 }, (_, j) => i + j)
+  )
+  for (let i = 1; i <= expected.length; i++) {
+    for (let j = 1; j <= answer.length; j++) {
+      costs[i][j] = Math.min(
+        costs[i - 1][j] + 1,
+        costs[i][j - 1] + 1,
+        costs[i - 1][j - 1] + (expected[i - 1] !== answer[j - 1] ? 1 : 0)
+      )
+    }
+  }
+  let i = expected.length,
+    j = answer.length
+  const result = []
+  while (i || j) {
+    const cost = costs[i][j]
+    const same = expected[i - 1] === answer[j - 1]
+    if (i && j && cost === costs[i - 1][j - 1] + (same ? 0 : 1)) result.push([expected[--i], answer[--j]])
+    else if (i && cost === costs[i - 1][j] + 1) result.push([expected[--i], ''])
+    else result.push(['', answer[--j]])
+  }
+  return result.reverse()
+}
+
+export function pairs(row, mode) {
+  if (mode === 'send') return [[row.target, decode(row.answer) || '']]
+  const strip = (s) => (mode === 'benchmark' ? s.replaceAll(' ', '') : s)
+  return align(strip(row.target), strip(row.answer))
+}
+export function correct(row, mode) {
+  return pairs(row, mode).every(([a, b]) => a === b)
+}
+
+const fail = () => {
+  throw RangeError('Invalid session. Check the exercise and try again.')
+}
+const within = (n, a, b) => Number.isInteger(n) && n >= a && n <= b
+export function score(record, sessions, day) {
+  const { id, mode, rows, seconds, speed, spacing, lesson } = record
+  if (
+    typeof id !== 'string' ||
+    typeof mode !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(id) ||
+    !Object.hasOwn(modes, mode) ||
+    !within(seconds, 0, 7200) ||
+    !within(speed, 5, 40) ||
+    !within(spacing, 3, speed) ||
+    !Array.isArray(rows) ||
+    !within(rows.length, 1, 20)
+  )
+    fail()
+  const guided = mode === 'lesson'
+  if (guided && (!within(lesson, 1, levelAt(sessions).lesson) || rows.length !== 10)) fail()
+  const survival = mode === 'survival'
+  if (survival && !within(lesson, 1, levelAt(sessions).lesson)) fail()
+  const daily = mode === 'daily'
+  if (
+    daily &&
+    (!within(lesson, 1, levelAt(sessions).lesson) ||
+      rows.length !== 10 ||
+      typeof record.day !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(record.day))
+  )
+    fail()
+  const challenge = daily && prompts({ mode, lesson, day: record.day })
+  if (
+    mode === 'benchmark' &&
+    (rows.length !== 1 || !/^([A-Z0-9.,?/=]{5} ){4}[A-Z0-9.,?/=]{5}$/.test(rows[0]?.target))
+  )
+    fail()
+  const stats = {}
+  let hits = 0,
+    combo = 0,
+    best = 0,
+    matched = 0,
+    total = 0
+  for (const [index, row] of rows.entries()) {
+    if (
+      !row ||
+      typeof row.target !== 'string' ||
+      typeof row.answer !== 'string' ||
+      !/^[A-Z0-9.,?/= ]{1,32}$/.test(row.target) ||
+      !row.target.trim() ||
+      !/^[A-Z0-9.,?/= -]{0,40}$/.test(row.answer)
+    )
+      fail()
+    if (guided && (row.target.length > 5 || [...row.target].some((c) => !course(lesson).includes(c)))) fail()
+    if (
+      survival &&
+      (index - hits >= 3 ||
+        row.target.length !== survivalSize(index) ||
+        [...row.target].some((c) => !course(lesson).includes(c)))
+    )
+      fail()
+    if (daily && row.target !== challenge[index]) fail()
+    if (mode === 'send' && (!codes[row.target] || !/^[.-]{0,8}$/.test(row.answer))) fail()
+    const result = pairs(row, mode)
+    const hit = result.every(([a, b]) => a === b)
+    if (hit) hits++
+    combo = hit ? combo + 1 : 0
+    best = Math.max(combo, best)
+    for (const [a, b] of result) {
+      if (a === ' ' && b === ' ') continue
+      total++
+      if (a === b) matched++
+      if (!a || a === ' ') continue
+      const counts = (stats[a] ??= [0, 0])
+      counts[1]++
+      if (a === b) counts[0]++
+    }
+  }
+  if (guided && [...introduced(lesson)].some((c) => !stats[c])) fail()
+  if (survival && rows.length !== 20 && rows.length - hits !== 3) fail()
+  const passed = guided && hits >= 9
+  const newLesson = passed && !sessions.some((s) => s.passed && s.lesson === lesson)
+  const bonus = daily && day === record.day && hits >= 8 && !sessions.some((s) => s.day === day && s.bonus)
+  const xp = matched * 2 + (matched === total ? 10 : 0) + (newLesson ? 30 : 0) + (bonus ? 50 : 0)
+  return {
+    id,
+    day,
+    mode,
+    lesson: guided ? lesson : null,
+    speed,
+    spacing,
+    seconds,
+    hits,
+    rounds: rows.length,
+    best,
+    matched,
+    total,
+    stats,
+    passed,
+    newLesson,
+    bonus,
+    xp
+  }
+}
+
+const ranks = [
+  'Recruit',
+  'Listener',
+  'Apprentice',
+  'Signaller',
+  'Operator',
+  'Specialist',
+  'Veteran',
+  'Master'
+]
+export function progress(sessions, day) {
+  const days = {},
+    recent = {},
+    totals = {}
+  let survivalBest = 0,
+    xp = 0,
+    time = 0,
+    matched = 0,
+    count = 0,
+    best = 0,
+    speed = 0,
+    longest = 0,
+    run = 0,
+    last
+  for (const s of sessions) {
+    xp += s.xp
+    time += s.seconds
+    matched += s.matched
+    count += s.total
+    best = Math.max(best, s.best)
+    days[s.day] = (days[s.day] || 0) + s.seconds
+    if (s.mode === 'survival') survivalBest = Math.max(survivalBest, s.hits)
+    if (s.mode === 'benchmark' && s.matched / s.total >= 0.9) speed = Math.max(speed, s.spacing)
+    if (s.mode === 'send') continue
+    for (const [char, [right, seen]] of Object.entries(s.stats)) {
+      const t = (totals[char] ??= [0, 0])
+      t[0] += right
+      t[1] += seen
+      const prev = recent[char] ?? 1
+      recent[char] = 0.45 * prev + (0.55 * right) / seen
+    }
+  }
+  for (const d of Object.keys(days).sort()) {
+    run = last && shiftDay(d, -1) === last ? run + 1 : 1
+    longest = Math.max(longest, run)
+    last = d
+  }
+  const streak = last && last >= shiftDay(day, -1) ? run : 0
+  const { completed, lesson } = levelAt(sessions)
+  const weak = [...order]
+    .filter((c) => recent[c] < 0.96)
+    .sort((a, b) => recent[a] - recent[b])
+    .slice(0, 6)
+  const level = Math.floor(Math.sqrt(xp / 100)) + 1
+  const rank = ranks[Math.min(ranks.length - 1, Math.floor((level - 1) / 2))]
+  const medals = [
+    ['First contact', 'Complete a session', sessions.length > 0],
+    [
+      'Clean copy',
+      'Perfect listening over 10 prompts',
+      sessions.some((s) => s.mode !== 'send' && s.rounds >= 10 && s.hits === s.rounds)
+    ],
+    [
+      'On the air',
+      'Send 10 correct characters',
+      sessions.filter((s) => s.mode === 'send').reduce((n, s) => n + s.hits, 0) >= 10
+    ],
+    ['Daily regular', 'Earn 5 challenge bonuses', sessions.filter((s) => s.bonus).length >= 5],
+    [
+      'Last one standing',
+      'Finish Survival with a life left',
+      sessions.some((s) => s.mode === 'survival' && s.rounds === 20 && s.hits >= 18)
+    ],
+    ['Seven days', 'Reach a week-long streak', longest >= 7],
+    ['Halfway there', 'Pass 20 lessons', completed >= 20],
+    ['Full alphabet', 'Pass all 40 lessons', completed === lessons],
+    ['At speed', 'Pass a 15 WPM speed test', speed >= 15],
+    ['Dedicated', 'Practise for ten hours', time >= 36000]
+  ]
+  return {
+    days,
+    survivalBest,
+    xp,
+    time,
+    matched,
+    count,
+    best,
+    speed,
+    streak,
+    longest,
+    completed,
+    lesson,
+    weak,
+    level,
+    rank,
+    totals,
+    medals,
+    next: level ** 2 * 100,
+    base: (level - 1) ** 2 * 100,
+    dailyLesson: levelAt(sessions, day).lesson,
+    bonus: sessions.some((s) => s.day === day && s.bonus)
+  }
+}

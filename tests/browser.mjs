@@ -1,0 +1,184 @@
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+import { openStore } from '../server/store.mjs'
+import { app } from '../server/app.mjs'
+
+const executablePath =
+  process.env.CHROME_PATH ||
+  ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync)
+const browser = await chromium.launch({ executablePath })
+const store = openStore(':memory:')
+const server = app(store).listen(0, '127.0.0.1')
+await once(server, 'listening')
+const url = 'http://127.0.0.1:' + server.address().port
+const context = await browser.newContext({ viewport: { width: 1350, height: 900 } })
+const page = await context.newPage()
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+page.setDefaultTimeout(4500)
+const button = (name) => page.getByRole('button', { name, exact: true })
+const link = (name) => page.getByRole('link', { name, exact: true })
+const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor()
+const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('school.draft.v1')))
+const view = async (route) => {
+  await page.goto(url + '/#' + route)
+  await page.waitForSelector('.content')
+  await page.evaluate(() => document.fonts.ready)
+}
+// Spy on a real Web Audio oscillator, keeping the clock and audio graph intact.
+await page.addInitScript(() => {
+  const start = OscillatorNode.prototype.start
+  window.notesPlayed = 0
+  OscillatorNode.prototype.start = function (...args) {
+    window.notesPlayed++
+    return start.apply(this, args)
+  }
+})
+try {
+  await view('dashboard')
+  await link('Start lesson').click()
+  await button('Hear K').click()
+  assert.ok(await page.evaluate(() => window.notesPlayed > 0))
+  await button('Start listening').click()
+  await button('Replay').click()
+  const { questions } = await draft()
+  await page.keyboard.press(questions[0])
+  await heading('Correct')
+  await button('Pause').click()
+  await button('Save and exit').click()
+  await page.reload()
+  await button('Resume').click()
+  assert.equal((await draft()).rows.length, 1)
+  await button('Skip').click()
+  await heading('Skipped')
+  await button('Next').click()
+  for (const q of questions.slice(2)) {
+    await button('Replay').waitFor()
+    for (const c of q) await button(c).click()
+    if (q.length > 1) await button('Check answer').click()
+    await heading('Correct')
+  }
+  // Simulate loss of the response after SQLite has committed the score.
+  await page.route(
+    '**/api/sessions',
+    async (route) => {
+      await route.fetch()
+      await route.abort()
+    },
+    { times: 1 }
+  )
+  await button('See results').click()
+  await button('Retry save').click()
+  await heading('Lesson passed')
+  assert.equal(store.state().sessions.length, 1)
+  assert.equal(store.state().sessions[0].hits, 9)
+  assert.equal(await draft(), null)
+  await button('Next lesson').click()
+  await heading('Lesson 2')
+  await view('settings')
+  await page.getByRole('slider', { name: 'Daily goal' }).fill('10')
+  await button('Save settings').click()
+  await page.getByText('Saved', { exact: true }).waitFor()
+  assert.equal(store.state().settings.goal, 10)
+
+  await view('practice/send')
+  await page.getByLabel('Character set').selectOption('Custom')
+  await page.getByPlaceholder('e.g. KMURS').fill('E')
+  await button('Start practice').click()
+  await button('Straight key').waitFor()
+  await page.keyboard.press('Space', { delay: 55 })
+  await button('Check answer').click()
+  await heading('Correct')
+  await button('Straight key').waitFor()
+  await button('Straight key').click({ delay: 55 })
+  await button('Check answer').click()
+  await heading('Correct')
+  await button('Pause').click()
+  page.once('dialog', (d) => d.accept())
+  await button('Discard').click()
+  await heading('Dashboard')
+  assert.equal(await draft(), null)
+  await view('practice/survival')
+  await button('Start practice').click()
+  for (let i = 0; i < 3; i++) {
+    await button('Skip').click()
+    await button(i === 2 ? 'See results' : 'Next').click()
+  }
+  await heading('Out of lives')
+  await button('Practise misses').click()
+  assert.equal((await draft()).questions.length, 3)
+  await button('Pause').click()
+  page.once('dialog', (d) => d.accept())
+  await button('Discard').click()
+  await heading('Dashboard')
+  await view('practice/benchmark')
+  await page.getByLabel('Character set').selectOption('Custom')
+  await page.getByPlaceholder('e.g. KMURS').fill('ET')
+  await page.getByRole('slider', { name: 'Character speed' }).fill('40')
+  await page.getByRole('slider', { name: 'Effective speed' }).fill('40')
+  await button('Start test').click()
+  await page.getByLabel('Your answer').fill('EEE')
+  assert.equal(await button('Replay').count(), 0)
+  await button('Check answer').click({ timeout: 10000 })
+  await heading('Try again at a slower speed')
+  await view('practice/words')
+  await button('Start practice').click()
+  const answer = (await draft()).questions[0]
+  await page.getByLabel('Your answer').fill(answer.toLowerCase())
+  await page.keyboard.press('Enter')
+  await heading('Correct')
+  await view('reference')
+  await page.getByLabel('Input format').selectOption('morse')
+  await page.getByLabel('Message').fill('... --- ...')
+  await page.getByText('SOS', { exact: true }).waitFor()
+  for (const width of [320, 390, 800, 1366]) {
+    await page.setViewportSize({ width, height: 820 })
+    for (const route of [
+      'dashboard',
+      'lessons',
+      'lessons/2',
+      'practice',
+      'practice/listen',
+      'practice/benchmark',
+      'reference',
+      'progress',
+      'settings'
+    ]) {
+      await view(route)
+      await page.waitForFunction((r) => location.hash === '#' + r, route)
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      )
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        width,
+        route + ' overflows at ' + width
+      )
+    }
+  }
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true
+  })
+  phone.on('pageerror', (e) => errors.push(e.message))
+  await phone.goto(url + '/#practice/send')
+  await phone.getByLabel('Character set').selectOption('Custom')
+  await phone.getByPlaceholder('e.g. KMURS').fill('E')
+  await phone.getByRole('button', { name: 'Start practice' }).tap()
+  await phone.getByRole('button', { name: 'Straight key' }).tap()
+  await phone.getByRole('button', { name: 'Check answer' }).tap()
+  await phone.getByRole('heading', { name: 'Correct' }).waitFor()
+  await phone.close()
+  assert.deepEqual(errors, [])
+  console.log('Browser checks passed')
+} catch (error) {
+  console.error(await page.locator('body').innerText(), errors)
+  throw error
+} finally {
+  await browser.close()
+  server.close()
+  store.close()
+}

@@ -1,0 +1,21 @@
+name: morse-school
+services:
+  app:
+    image: ghcr.io/adambowles/morse-school:${MORSE_SCHOOL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${WEB_PORT:-3092}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      DB_PATH: /data/school.sqlite
+      SCHOOL_TIMEZONE: "${SCHOOL_TIMEZONE:-Europe/London}"
+    volumes:
+      - morse-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  morse-data:
