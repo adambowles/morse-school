@@ -11,10 +11,10 @@ import {
   Crosshair,
   Play
 } from 'lucide-react'
-import { lessons, introduced } from '../shared/morse.mjs'
-import { finished } from '../shared/drills.mjs'
+import { course, lessons, introduced } from '../shared/morse.mjs'
+import { finished, fewestWords, wordList } from '../shared/drills.mjs'
 import { shiftDay } from '../shared/progress.mjs'
-import { Bar, DrillLink, modeTitle, Begin } from './ui.jsx'
+import { Bar, DrillLink, modeTitle, percent, Begin } from './ui.jsx'
 import { Station } from './Station.jsx'
 
 function Goal({ p, state: { settings, day } }) {
@@ -114,6 +114,8 @@ export function Hero({ p }) {
 }
 
 export function Dashboard({ state, p, draft, resume, discard }) {
+  const words = wordList('short', course(p.lesson)).length >= fewestWords
+  const next = p.weak.length ? 'review' : words ? 'words' : 'survival'
   return (
     <>
       {draft && (
@@ -141,7 +143,7 @@ export function Dashboard({ state, p, draft, resume, discard }) {
               View all <ArrowRight size={16} />
             </a>
           </div>
-          {['listen', 'send', p.weak.length ? 'review' : 'words', 'benchmark'].map((mode) => (
+          {['listen', 'send', next, 'benchmark'].map((mode) => (
             <DrillLink key={mode} mode={mode} />
           ))}
         </section>
@@ -167,7 +169,7 @@ export function Lessons({ p, state }) {
         </div>
         <Bar value={p.completed} max={lessons} label="Lessons passed" />
         <p>
-          Start with two sounds. Get 9 out of 10 prompts right to add a new character. Each lesson mixes in
+          Start with two sounds. Copy at least 90% of the characters to add a new one. Each lesson mixes in
           earlier sounds.
         </p>
         <div className="lesson-grid">
@@ -177,7 +179,10 @@ export function Lessons({ p, state }) {
               done = n <= p.completed
             const Tag = open ? 'a' : 'div'
             const Icon = done ? Check : open ? Play : LockKeyhole
-            const high = Math.max(-1, ...state.sessions.filter((s) => s.lesson === n).map((s) => s.hits))
+            const high = Math.max(
+              -1,
+              ...state.sessions.filter((s) => s.lesson === n).map((s) => s.matched / s.total)
+            )
             return (
               <Tag
                 key={n}
@@ -189,7 +194,7 @@ export function Lessons({ p, state }) {
                   <strong>{[...introduced(n)].join(' + ')}</strong>
                 </span>
                 <span>
-                  {high >= 0 && high + '/10'}
+                  {high >= 0 && percent(high, 1)}
                   <Icon size={16} aria-label={done ? 'Passed' : open ? 'Available' : 'Locked'} />
                 </span>
               </Tag>

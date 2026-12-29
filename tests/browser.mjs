@@ -27,6 +27,10 @@ const view = async (route) => {
   await page.waitForSelector('.content')
   await page.evaluate(() => document.fonts.ready)
 }
+// Chromium has no audio session. Safari needs one set to play in silent mode.
+await page.addInitScript(() => {
+  Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })
+})
 // Spy on a real Web Audio oscillator, keeping the clock and audio graph intact.
 await page.addInitScript(() => {
   const start = OscillatorNode.prototype.start
@@ -38,9 +42,16 @@ await page.addInitScript(() => {
 })
 try {
   await view('dashboard')
+  // Nothing in the word list uses only K and M.
+  assert.equal(await page.locator('.drill', { hasText: 'Word copy' }).count(), 0)
+  await view('practice/words')
+  assert.ok(await button('Start practice').isDisabled())
+  await link('Lesson 1').waitFor()
+  await view('dashboard')
   await link('Start lesson').click()
   await button('Hear K').click()
   assert.ok(await page.evaluate(() => window.notesPlayed > 0))
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback')
   await button('Start listening').click()
   await button('Replay').click()
   const { questions } = await draft()
@@ -124,6 +135,7 @@ try {
   await button('Check answer').click({ timeout: 10000 })
   await heading('Try again at a slower speed')
   await view('practice/words')
+  await page.getByLabel('Character set').selectOption('Letters')
   await button('Start practice').click()
   const answer = (await draft()).questions[0]
   await page.getByLabel('Your answer').fill(answer.toLowerCase())
@@ -141,6 +153,7 @@ try {
       'lessons/2',
       'practice',
       'practice/listen',
+      'practice/words',
       'practice/benchmark',
       'reference',
       'progress',
@@ -158,6 +171,39 @@ try {
       )
     }
   }
+  // Answering time survives a pause and a reload. The pause itself doesn't count.
+  const timed = await browser.newPage()
+  timed.on('pageerror', (e) => errors.push(e.message))
+  await timed.clock.install()
+  const press = (name) => timed.getByRole('button', { name, exact: true }).click()
+  const seconds = () => timed.evaluate(() => JSON.parse(localStorage.getItem('school.draft.v1')).seconds)
+  await timed.goto(url + '/#practice/listen')
+  await press('Start practice')
+  await timed.getByRole('button', { name: 'Replay', exact: true }).waitFor()
+  await timed.clock.fastForward(20000)
+  await press('Pause')
+  await timed.clock.fastForward(300000)
+  await press('Resume')
+  await timed.clock.fastForward(20000)
+  await press('Pause')
+  await press('Save and exit')
+  await timed.clock.fastForward(300000)
+  await timed.reload()
+  await press('Resume')
+  await timed.clock.fastForward(20000)
+  await press('Skip')
+  await timed.getByRole('heading', { name: 'Skipped' }).waitFor()
+  const answering = await seconds()
+  assert.ok(answering >= 60 && answering < 90, answering + ' seconds counted')
+  await press('Pause')
+  await timed.clock.fastForward(60000)
+  await press('Resume')
+  await timed.clock.fastForward(60000)
+  await press('Next')
+  await press('Skip')
+  await timed.getByRole('heading', { name: 'Skipped' }).waitFor()
+  assert.ok((await seconds()) < answering + 30, 'feedback and pauses counted as answering time')
+  await timed.close()
   const phone = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

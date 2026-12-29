@@ -2,6 +2,8 @@ import { plan } from '../shared/morse.mjs'
 
 let ctx, current
 export function unlock() {
+  // Safari mutes Web Audio in silent mode unless the page asks for media playback.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback'
   ctx ??= new AudioContext()
   if (ctx.state !== 'running') return ctx.resume()
   return Promise.resolve()

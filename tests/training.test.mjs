@@ -15,14 +15,14 @@ import {
   markFor,
   validSettings
 } from '../shared/morse.mjs'
-import { prompts, seeded } from '../shared/drills.mjs'
+import { fewestWords, prompts, seeded, wordList } from '../shared/drills.mjs'
 import { align, dayAt, progress, score, shiftDay } from '../shared/progress.mjs'
 
 const day = '2026-12-29'
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, a + ' != ' + b)
-function session(mode, options = {}, misses = 0) {
+function session(mode, options = {}, misses = 0, seed = 'exercise') {
   const config = { mode, pool: 'KM', lesson: 1, day, ...options }
-  const list = prompts(config, seeded('exercise'))
+  const list = prompts(config, seeded(seed))
   const questions = mode === 'benchmark' ? [list.join(' ')] : list
   return {
     id: 'f'.repeat(32),
@@ -104,7 +104,7 @@ test('every course level can be passed and introduces the right sounds', () => {
   }
   assert.equal(progress(history, day).completed, 40)
 })
-test('exact prompt pass threshold, locked lessons and one-time award', () => {
+test('first lesson pass threshold, locked lessons and one-time award', () => {
   assert.throws(() => score(session('lesson', { lesson: 2 }), [], day))
   const fail = score(session('lesson', {}, 2), [], day)
   assert.equal(fail.passed, false)
@@ -114,6 +114,46 @@ test('exact prompt pass threshold, locked lessons and one-time award', () => {
   assert.equal(pass.xp - again.xp, 30)
   assert.equal(progress([pass], day).dailyLesson, 1)
   assert.equal(progress([pass], shiftDay(day, 1)).dailyLesson, 2)
+})
+test('lessons pass on 90% of characters, whichever groups the misses fall in', () => {
+  const unlocked = [{ passed: true, lesson: 18, day }]
+  // Lesson 19 sends 44 characters. Drop one from each of the first few groups.
+  const attempt = (misses) => {
+    const record = session('lesson', { lesson: 19 })
+    for (const row of record.rows.slice(0, misses)) row.answer = row.answer.slice(1)
+    return score(record, unlocked, day)
+  }
+  assert.deepEqual([attempt(4).total, attempt(4).matched, attempt(4).hits], [44, 40, 6])
+  assert.equal(attempt(4).passed, true)
+  assert.equal(attempt(5).passed, false)
+  const padded = session('lesson', { lesson: 19 })
+  for (const row of padded.rows) row.answer += 'K'
+  assert.equal(score(padded, unlocked, day).passed, false)
+})
+test('missing every new character fails, so a lesson cannot pass on old sounds alone', () => {
+  for (let lesson = 2; lesson <= lessons; lesson++) {
+    for (let run = 0; run < 25; run++) {
+      const record = session('lesson', { lesson }, 0, 'run ' + run)
+      const sent = record.rows.map((row) => row.target).join('')
+      assert.ok([...sent].filter((c) => c === order[lesson]).length >= sent.length / 6)
+      for (const row of record.rows) row.answer = row.target.replaceAll(order[lesson], '')
+      assert.equal(score(record, [{ passed: true, lesson: lesson - 1, day }], day).passed, false)
+    }
+  }
+})
+test('daily challenge opens differently from one day to the next', () => {
+  const first = Array.from(
+    { length: 365 },
+    (_, i) => prompts({ mode: 'daily', lesson: 12, day: shiftDay(day, i) })[0]
+  )
+  let run = 1,
+    longest = 1
+  for (let i = 1; i < first.length; i++) {
+    run = first[i] === first[i - 1] ? run + 1 : 1
+    longest = Math.max(longest, run)
+  }
+  assert.ok(longest <= 4, longest + ' days in a row opened with the same signal')
+  assert.equal(new Set(first).size, 13)
 })
 test('daily challenge is reproducible and bonus paid once on the correct day', () => {
   const record = session('daily', {}, 2)
@@ -127,15 +167,26 @@ test('daily challenge is reproducible and bonus paid once on the correct day', (
   assert.throws(() => score(record, [], day))
 })
 test('word and call-sign drills are playable, including longest round', () => {
-  const phrases = { mode: 'words', level: 'phrases', count: 20 }
+  const phrases = { mode: 'words', level: 'phrases', count: 20, pool: letters }
   assert.equal(new Set(prompts(phrases, () => 0)).size, 20)
   assert.throws(() => prompts({ ...phrases, count: 21 }), RangeError)
   for (const level of ['short', 'long', 'phrases']) {
-    const s = session('words', { level, count: 20 })
+    const s = session('words', { level, count: 20, pool: letters })
     assert.equal(new Set(s.rows.map((r) => r.target)).size, 20)
     assert.equal(score(s, [], day).hits, 20)
   }
   for (const row of session('calls').rows) assert.match(row.target, /^[A-Z]{1,2}\d[A-Z]{2,3}$/)
+})
+test('word copy only uses characters from the chosen set', () => {
+  assert.deepEqual(wordList('short', course(1)), [])
+  assert.throws(() => prompts({ mode: 'words', pool: course(1), count: 5 }), RangeError)
+  for (const lesson of [6, 12, 20, 40]) {
+    const pool = course(lesson)
+    assert.ok(wordList('short', pool).length >= fewestWords)
+    for (const word of prompts({ mode: 'words', pool, count: 5 }))
+      assert.ok([...word].every((c) => pool.includes(c)))
+  }
+  assert.ok(wordList('phrases', letters).includes('GOOD MORNING'))
 })
 test('deletions and insertions preserve subsequent correct letters', () => {
   assert.deepEqual(align('ABC', 'AC'), [
@@ -167,6 +218,25 @@ test('sending, weak character recovery and speed records remain distinct', () =>
   assert.equal(progress([good, score(test, [], day)], day).speed, 0)
   row.answer = row.target.replaceAll(' ', '').slice(0, 23)
   assert.equal(progress([score(test, [], day)], day).speed, 8)
+})
+test('weak characters are ones you have been taught or have copied before', () => {
+  const miss = session('listen', { pool: 'K', count: 5 }, 5)
+  miss.rows[0].target = 'Z'
+  const missed = score(miss, [], day)
+  assert.deepEqual(progress([missed], day).weak, ['K'])
+  const copied = session('listen', { pool: 'Z', count: 5 })
+  assert.deepEqual(progress([score(copied, [], day), missed], day).weak, ['K', 'Z'])
+})
+test('skipping every prompt earns no streak, practice time or achievement', () => {
+  const skipped = score(session('listen', {}, 10), [], day)
+  assert.equal(skipped.answered, 0)
+  const p = progress([skipped], day)
+  assert.deepEqual([p.streak, p.time, p.days], [0, 0, {}])
+  assert.ok(p.medals.every((medal) => !medal[2]))
+  assert.equal(progress([score(session('listen', {}, 9), [], day)], day).streak, 1)
+  // Results saved before answers were counted keep their streak.
+  delete skipped.answered
+  assert.equal(progress([skipped], day).streak, 1)
 })
 test('London midnight, DST, yesterday grace and broken streak', () => {
   assert.equal(dayAt(Date.parse('2026-07-09T23:15:00Z'), 'Europe/London'), '2026-07-10')

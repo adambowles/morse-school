@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { codes, markFor, normalise, decode, lessons } from '../shared/morse.mjs'
 import { finished, lives } from '../shared/drills.mjs'
-import { correct, pairs, progress } from '../shared/progress.mjs'
+import { accurate, correct, pairs, progress } from '../shared/progress.mjs'
 import { play, silence, keyDown, unlock } from './audio.mjs'
 import { Bar, Pattern, Listen, duration, percent, modeTitle } from './ui.jsx'
 
@@ -322,7 +322,8 @@ export function Session({ initial, save, exit, finish }) {
   const [run, setRun] = useState(initial)
   const [feedback, setFeedback] = useState(false)
   const [paused, setPaused] = useState(false)
-  const at = useRef(performance.now())
+  // Answering time for this prompt, kept across pauses. A null start means stopped.
+  const clock = useRef({ spent: initial.spent || 0, start: performance.now() })
   const lock = useRef(false)
   const test = run.mode === 'benchmark'
   const i = run.rows.length - Number(feedback)
@@ -330,12 +331,19 @@ export function Session({ initial, save, exit, finish }) {
   const last = finished(run)
   const target = run.questions[i]
   const combo = run.rows.length - 1 - run.rows.findLastIndex((row) => !correct(row, run.mode))
+  function stopClock() {
+    const { spent, start } = clock.current
+    const running = start === null ? 0 : (performance.now() - start) / 1000
+    clock.current = { spent: Math.min(test ? 600 : 120, spent + running), start: null }
+    return clock.current.spent
+  }
   function submit(answer) {
     if (lock.current) return
     lock.current = true
     silence()
-    const elapsed = Math.min(test ? 600 : 120, (performance.now() - at.current) / 1000)
-    const updated = { ...run, rows: [...run.rows, { target, answer }], seconds: run.seconds + elapsed }
+    const seconds = run.seconds + stopClock()
+    clock.current.spent = 0
+    const updated = { ...run, rows: [...run.rows, { target, answer }], seconds, spent: 0 }
     setRun(updated)
     save(updated)
     if (test) return finish(updated)
@@ -344,12 +352,13 @@ export function Session({ initial, save, exit, finish }) {
   function next() {
     silence()
     if (last) return finish(run)
-    at.current = performance.now()
+    clock.current = { spent: 0, start: performance.now() }
     lock.current = false
     setFeedback(false)
   }
   function pause() {
     silence()
+    stopClock()
     setPaused(true)
   }
   useEffect(() => {
@@ -408,14 +417,21 @@ export function Session({ initial, save, exit, finish }) {
               className="primary"
               onClick={async () => {
                 await unlock()
-                at.current = performance.now()
+                // During feedback the clock waits for the next prompt.
+                if (!lock.current) clock.current.start = performance.now()
                 setPaused(false)
               }}
             >
               <Play size={17} />
               Resume
             </button>
-            <button className="secondary" onClick={() => exit(false)}>
+            <button
+              className="secondary"
+              onClick={() => {
+                save({ ...run, spent: clock.current.spent })
+                exit(false)
+              }}
+            >
               Save and exit
             </button>
             <button
@@ -480,7 +496,7 @@ export function Results({ run, state, done, restart, retry, failure }) {
           ? 'Lesson passed'
           : 'Keep practising'
         : test
-          ? matched / total >= 0.9
+          ? accurate(session)
             ? 'Speed test passed'
             : 'Try again at a slower speed'
           : bonus
@@ -502,7 +518,7 @@ export function Results({ run, state, done, restart, retry, failure }) {
             {hits > before.survivalBest ? 'New personal best' : 'Personal best'} · {p.survivalBest} correct
           </p>
         )}
-        {mode === 'lesson' && !passed && <p>Get 9 out of 10 to pass.</p>}
+        {mode === 'lesson' && !passed && <p>Copy at least 90% of the characters to pass.</p>}
         {mode === 'daily' && !bonus && (
           <p>
             {p.bonus

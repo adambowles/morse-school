@@ -58,7 +58,25 @@ const phrases = [
 export function seeded(seed) {
   let n = 1
   for (const c of seed) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0
-  return () => (n = (Math.imul(1664525, n) + 1013904223) >>> 0) / 2 ** 32
+  return lcg(n)
+}
+const lcg = (n) => () => (n = (Math.imul(1664525, n) + 1013904223) >>> 0) / 2 ** 32
+
+// Neighbouring dates hash to neighbouring numbers, which open with the same draw.
+// Scatter the bits so every day starts somewhere new.
+function daily(day) {
+  let n = seeded(day)() * 2 ** 32
+  n = Math.imul(n ^ (n >>> 16), 0x85ebca6b)
+  n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35)
+  return lcg((n ^ (n >>> 16)) >>> 0)
+}
+
+export const fewestWords = 5
+// Words or phrases made only from the given characters.
+export function wordList(level, pool) {
+  const set =
+    level === 'phrases' ? phrases : words.filter((w) => (level === 'short' ? w.length <= 4 : w.length > 4))
+  return set.filter((text) => [...text].every((c) => c === ' ' || pool.includes(c)))
 }
 
 export const survivalSize = (index) => 1 + Math.floor(index / 4)
@@ -70,7 +88,7 @@ export function prompts(
   { mode, lesson, day, pool, count = 10, size = 1, level = 'short', weak = [] },
   random = Math.random
 ) {
-  if (mode === 'daily') random = seeded(day)
+  if (mode === 'daily') random = daily(day)
   const pick = (set) => set[Math.floor(random() * set.length)]
   const group = (set, length) => Array.from({ length }, () => pick(set)).join('')
   if (mode === 'survival') return Array.from({ length: 20 }, (_, i) => group(course(lesson), survivalSize(i)))
@@ -84,26 +102,30 @@ export function prompts(
         group(letters, 2 + Math.floor(random() * 2))
     )
   if (mode === 'words') {
-    const set =
-      level === 'phrases' ? phrases : words.filter((w) => (level === 'short' ? w.length <= 4 : w.length > 4))
-    const remaining = [...set]
+    const remaining = wordList(level, pool)
     if (count > remaining.length) throw RangeError('Too many prompts for this word list')
-    return Array.from({ length: count }, () => remaining.splice(Math.floor(random() * remaining.length), 1)[0])
+    return Array.from(
+      { length: count },
+      () => remaining.splice(Math.floor(random() * remaining.length), 1)[0]
+    )
   }
   if (mode === 'daily')
     return Array.from({ length: 10 }, (_, i) => group(course(lesson), 1 + Math.floor(i / 3)))
   if (mode !== 'lesson') return Array.from({ length: count }, () => group(pool, size))
 
+  const lengths = Array.from(
+    { length: 10 },
+    (_, i) => Math.min(4, 1 + Math.floor((lesson - 1) / 6)) + Number(i >= 6)
+  )
+  const total = lengths.reduce((a, b) => a + b)
   // Guarantee exposure to the new sound while revisiting the learned set.
+  // At a sixth of the lesson, missing it every time is enough to fail.
   const fresh = introduced(lesson)
   const known = course(lesson)
   const bag = [...known, ...weak.filter((c) => known.includes(c))].join('')
-  const queue = [...fresh, ...fresh, ...fresh]
+  const queue = [...fresh.repeat(Math.ceil(total / 6))]
   const draw = () => (queue.length ? queue.splice(Math.floor(random() * queue.length), 1)[0] : pick(bag))
-  const groups = Array.from({ length: 10 }, (_, i) => {
-    const length = Math.min(4, 1 + Math.floor((lesson - 1) / 6)) + Number(i >= 6)
-    return Array.from({ length }, draw)
-  })
+  const groups = lengths.map((length) => Array.from({ length }, draw))
   // Shuffle individual symbols to avoid predictable positions.
   const chars = groups.flat()
   return groups.map((row) => row.map(() => chars.splice(Math.floor(random() * chars.length), 1)[0]).join(''))

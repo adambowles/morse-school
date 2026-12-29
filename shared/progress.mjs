@@ -16,6 +16,9 @@ export function levelAt(sessions, before) {
   return { completed, lesson: Math.min(lessons, completed + 1) }
 }
 
+// The Koch pass mark. Extra characters count against it.
+export const accurate = ({ matched, total }) => matched / total >= 0.9
+
 // Align insertions and omissions so a missed letter doesn't spoil the entire word.
 export function align(expected, answer) {
   const costs = Array.from({ length: expected.length + 1 }, (_, i) =>
@@ -132,7 +135,7 @@ export function score(record, sessions, day) {
   }
   if (guided && [...introduced(lesson)].some((c) => !stats[c])) fail()
   if (survival && rows.length !== 20 && rows.length - hits !== 3) fail()
-  const passed = guided && hits >= 9
+  const passed = guided && accurate({ matched, total })
   const newLesson = passed && !sessions.some((s) => s.passed && s.lesson === lesson)
   const bonus = daily && day === record.day && hits >= 8 && !sessions.some((s) => s.day === day && s.bonus)
   const xp = matched * 2 + (matched === total ? 10 : 0) + (newLesson ? 30 : 0) + (bonus ? 50 : 0)
@@ -146,6 +149,7 @@ export function score(record, sessions, day) {
     seconds,
     hits,
     rounds: rows.length,
+    answered: rows.filter((row) => row.answer.trim()).length,
     best,
     matched,
     total,
@@ -167,6 +171,9 @@ const ranks = [
   'Veteran',
   'Master'
 ]
+// Skipping every prompt isn't practice. Results saved without a count are kept as they were.
+const practised = (s) => s.answered !== 0
+
 export function progress(sessions, day) {
   const days = {},
     recent = {},
@@ -183,13 +190,15 @@ export function progress(sessions, day) {
     last
   for (const s of sessions) {
     xp += s.xp
-    time += s.seconds
+    if (practised(s)) {
+      time += s.seconds
+      days[s.day] = (days[s.day] || 0) + s.seconds
+    }
     matched += s.matched
     count += s.total
     best = Math.max(best, s.best)
-    days[s.day] = (days[s.day] || 0) + s.seconds
     if (s.mode === 'survival') survivalBest = Math.max(survivalBest, s.hits)
-    if (s.mode === 'benchmark' && s.matched / s.total >= 0.9) speed = Math.max(speed, s.spacing)
+    if (s.mode === 'benchmark' && accurate(s)) speed = Math.max(speed, s.spacing)
     if (s.mode === 'send') continue
     for (const [char, [right, seen]] of Object.entries(s.stats)) {
       const t = (totals[char] ??= [0, 0])
@@ -206,14 +215,16 @@ export function progress(sessions, day) {
   }
   const streak = last && last >= shiftDay(day, -1) ? run : 0
   const { completed, lesson } = levelAt(sessions)
+  // A sound you haven't been taught or ever copied is new, not weak.
+  const known = (c) => course(lesson).includes(c) || totals[c][0] > 0
   const weak = [...order]
-    .filter((c) => recent[c] < 0.96)
+    .filter((c) => recent[c] < 0.96 && known(c))
     .sort((a, b) => recent[a] - recent[b])
     .slice(0, 6)
   const level = Math.floor(Math.sqrt(xp / 100)) + 1
   const rank = ranks[Math.min(ranks.length - 1, Math.floor((level - 1) / 2))]
   const medals = [
-    ['First contact', 'Complete a session', sessions.length > 0],
+    ['First contact', 'Complete a session', sessions.some(practised)],
     [
       'Clean copy',
       'Perfect listening over 10 prompts',

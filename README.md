@@ -7,9 +7,9 @@ Learn International Morse code by listening and sending. Morse School runs on a 
 ## Start practising
 
 1. Open **Lesson 1** and play K and M. Listen for the entire rhythm. Tap a letter or type it, then copy pairs as the lesson progresses.
-2. Aim for 9 of 10 exact prompts. Passing introduces one more character. The 40 lessons cover A–Z, 0–9 and five punctuation marks in [Koch course order](https://lcwo.net/). Repeat any passed lesson or review misses.
+2. Copy at least 90% of the characters across ten prompts. Passing introduces one more character. The 40 lessons cover A–Z, 0–9 and five punctuation marks in [Koch course order](https://lcwo.net/). Repeat any passed lesson or review misses.
 3. Start at 20 WPM character speed and 8 WPM effective speed. [Farnsworth spacing](https://morsecode.world/international/timing/farnsworth.html) gives you time between sounds. Shorten the gaps as recognition improves. Matching the two speeds gives standard timing.
-4. Set a daily goal in **Settings**. Try 15 minutes a day and work towards 15 effective WPM. Start at a comfortable volume. Use **Test sound** before wearing headphones.
+4. Set a daily goal in **Settings**. Try 15 minutes a day and work towards 15 effective WPM. Start at a comfortable volume. Use **Test sound** before wearing headphones. On iOS 17 or later the app asks Safari to play in silent mode.
 
 ### Practice
 
@@ -17,14 +17,14 @@ Learn International Morse code by listening and sending. Morse School runs on a 
 | --- | --- |
 | Listening | Copy singles or groups of up to five. Choose the current course set, letters, numbers, punctuation, all characters or your own selection. |
 | Sending | Press and release the straight key on screen or use Space. Aim for a dah three times as long as a dit. The key measures holds, with a two-unit threshold. Use the separate dit and dah controls or the period and minus keys for assisted entry. Check each character yourself. Gaps between taps are ungraded. |
-| Word copy and call signs | Type short words, longer words, phrases or simulated amateur radio call signs. |
-| Weak characters | Revisit up to six recent trouble spots. Recent listening attempts carry more weight. Sending is tracked separately. |
+| Word copy and call signs | Type short words, longer words, phrases or simulated amateur radio call signs. Word copy uses your course characters, so it opens at lesson 6. Choose Letters for the full list. |
+| Weak characters | Revisit up to six recent trouble spots from sounds you have been taught or have copied before. Recent listening attempts carry more weight. Sending is tracked separately. |
 | Speed test | Copy five groups of five on one play. Enter spaces if useful. At 90% character accuracy the effective speed counts towards your best. The next test suggests a 1 WPM increase. Results reflect the chosen character set and configured playback speed. |
 | Survival | Three lives and up to 20 rounds. Groups get longer every four rounds. Each miss costs a life. Try to beat your personal best without replays. |
 | Daily challenge | Ten signals using your course set at the start of the day. Score at least eight for a once-daily 50 XP bonus. |
 | Reference | Hear each character, play your own text or decode dots and dashes. Use spaces between letters and a slash between words in Morse input. |
 
-**Progress** shows your rank, streaks, time, achievements, accuracy by character and session history. An omitted letter is aligned with its neighbours so the rest of a word can still score. Each matching character earns 2 XP, a perfect session adds 10 and each first lesson pass adds 30. A streak counts consecutive days with completed sessions. The calendar uses Europe/London by default. The daily goal counts time answering prompts in finished sessions, excluding pauses and feedback, capped at two minutes per prompt or ten minutes per speed test.
+**Progress** shows your rank, streaks, time, achievements, accuracy by character and session history. An omitted letter is aligned with its neighbours so the rest of a word can still score. Each matching character earns 2 XP, a perfect session adds 10 and each first lesson pass adds 30. A streak counts consecutive days with a completed session. Skipping every prompt doesn’t count. The calendar uses Europe/London by default. The daily goal counts time answering prompts in finished sessions, excluding pauses and feedback, capped at two minutes per prompt or ten minutes per speed test.
 
 Normal sessions checkpoint each submitted answer in this browser. **Pause → Save and exit** lets you resume from the dashboard. Speed tests and Survival are uninterrupted attempts. If saving fails, retry with the same session ID. Only completed session summaries and settings go into SQLite. An unfinished session stays on its device. Use one training tab at a time.
 

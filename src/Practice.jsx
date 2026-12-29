@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Lightbulb, ArrowRight } from 'lucide-react'
 import { course, introduced, letters, numbers, order, punctuation } from '../shared/morse.mjs'
-import { prompts } from '../shared/drills.mjs'
+import { fewestWords, prompts, wordList } from '../shared/drills.mjs'
 import { Listen, Slider, Speed, update, Begin, DrillLink, details } from './ui.jsx'
 
 export function Practice({ p }) {
@@ -50,7 +50,8 @@ export function Practice({ p }) {
 }
 
 const descriptions = {
-  lesson: 'Copy 9 out of 10 prompts correctly to pass. The last four prompts add an extra character.',
+  lesson:
+    'Copy at least 90% of the characters to pass. The last four of the ten prompts add an extra character.',
   send: 'Use the on-screen key or hold the space bar. Tap for a dit and hold three times as long for a dah. Check each letter when ready.',
   listen: 'Listen, then enter the character or group you heard. Replay as often as you need.',
   review: 'Practise the characters you missed recently. Accurate repeats take them off the review list.',
@@ -64,10 +65,10 @@ const descriptions = {
 }
 
 export function Setup({ mode, lesson, p, state, start }) {
-  const [set, setPool] = useState(mode === 'benchmark' ? 'Letters' : 'Course')
+  const [set, setPool] = useState('Course')
   const [custom, setCustom] = useState('')
   const [size, setSize] = useState(1)
-  const [count, setCount] = useState(10)
+  const [wanted, setCount] = useState(10)
   const [level, setLevel] = useState('short')
   const [settings, setSettings] = useState(() => {
     if (mode !== 'benchmark' || !p.speed) return state.settings
@@ -93,11 +94,13 @@ export function Setup({ mode, lesson, p, state, start }) {
       ? course(lesson)
       : mode === 'review'
         ? p.weak.join('')
-        : mode === 'words'
-          ? letters
-          : mode === 'calls'
-            ? letters + numbers
-            : sets[set]
+        : mode === 'calls'
+          ? letters + numbers
+          : sets[set]
+  // Prompts don't repeat within a word session, so a short list limits its length.
+  const available = mode === 'words' ? wordList(level, pool).length : Infinity
+  const counts = [5, 10, 15, 20].filter((n) => n <= available)
+  const count = Math.min(wanted, counts.at(-1))
   const launch = () => {
     const questions = prompts({ mode, lesson, day: state.day, pool, size, count, level, weak: p.weak })
     start({
@@ -136,11 +139,11 @@ export function Setup({ mode, lesson, p, state, start }) {
         {mode === 'survival' && <p className="rose">Personal best · {p.survivalBest} correct</p>}
         {test && p.speed > 0 && <p className="mint">Personal best · {p.speed} WPM</p>}
         {daily && p.bonus && <p className="mint">You earned today’s bonus. Play again for practice.</p>}
-        {['listen', 'send', 'benchmark'].includes(mode) && (
+        {['listen', 'send', 'words', 'benchmark'].includes(mode) && (
           <label className="field">
             Character set
             <select value={set} onChange={(e) => setPool(e.target.value)}>
-              {Object.keys(sets).map((k) => (
+              {(mode === 'words' ? ['Course', 'Letters'] : Object.keys(sets)).map((k) => (
                 <option key={k} value={k}>
                   {k === 'Course' ? 'Course through lesson ' + lesson : k}
                 </option>
@@ -195,11 +198,17 @@ export function Setup({ mode, lesson, p, state, start }) {
             </select>
           </label>
         )}
-        {!guided && !test && !daily && mode !== 'survival' && (
+        {available < fewestWords && (
+          <p>
+            Too few of these use only your course characters. Continue with{' '}
+            <a href={'#lessons/' + lesson}>Lesson {lesson}</a>, or choose Letters if you know the alphabet.
+          </p>
+        )}
+        {!guided && !test && !daily && mode !== 'survival' && counts.length > 0 && (
           <label className="field">
             Prompts
             <select value={count} onChange={(e) => setCount(+e.target.value)}>
-              {[5, 10, 15, 20].map((n) => (
+              {counts.map((n) => (
                 <option key={n}>{n}</option>
               ))}
             </select>
@@ -222,7 +231,11 @@ export function Setup({ mode, lesson, p, state, start }) {
             Test sound
           </Listen>
         </details>
-        <Begin settings={settings} disabled={!pool || (test && pool.length < 2)} onStart={launch}>
+        <Begin
+          settings={settings}
+          disabled={!pool || !counts.length || (test && pool.length < 2)}
+          onStart={launch}
+        >
           {guided ? 'Start listening' : test ? 'Start test' : daily ? 'Start challenge' : 'Start practice'}
         </Begin>
         {test && pool.length < 2 && <p>Choose at least two characters.</p>}
