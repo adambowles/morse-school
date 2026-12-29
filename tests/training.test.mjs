@@ -127,6 +127,9 @@ test('daily challenge is reproducible and bonus paid once on the correct day', (
   assert.throws(() => score(record, [], day))
 })
 test('word and call-sign drills are playable, including longest round', () => {
+  const phrases = { mode: 'words', level: 'phrases', count: 20 }
+  assert.equal(new Set(prompts(phrases, () => 0)).size, 20)
+  assert.throws(() => prompts({ ...phrases, count: 21 }), RangeError)
   for (const level of ['short', 'long', 'phrases']) {
     const s = session('words', { level, count: 20 })
     assert.equal(new Set(s.rows.map((r) => r.target)).size, 20)

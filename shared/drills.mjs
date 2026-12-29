@@ -86,12 +86,9 @@ export function prompts(
   if (mode === 'words') {
     const set =
       level === 'phrases' ? phrases : words.filter((w) => (level === 'short' ? w.length <= 4 : w.length > 4))
-    const results = []
-    while (results.length < count) {
-      const word = pick(set)
-      if (!results.includes(word)) results.push(word)
-    }
-    return results
+    const remaining = [...set]
+    if (count > remaining.length) throw RangeError('Too many prompts for this word list')
+    return Array.from({ length: count }, () => remaining.splice(Math.floor(random() * remaining.length), 1)[0])
   }
   if (mode === 'daily')
     return Array.from({ length: 10 }, (_, i) => group(course(lesson), 1 + Math.floor(i / 3)))
