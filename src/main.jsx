@@ -182,6 +182,7 @@ function App() {
         day,
         rows,
         lesson,
+        pool: mode === 'benchmark' ? complete.pool : undefined,
         seconds: Math.round(seconds),
         speed: mode === 'send' ? settings.keySpeed : settings.speed,
         spacing: mode === 'send' ? settings.keySpeed : settings.spacing
@@ -237,7 +238,7 @@ function App() {
   const [parent, child] = route.slice(1).split('/')
   const page = Object.hasOwn(pages, parent) ? parent : 'dashboard'
   const [name, , Page] = pages[page]
-  const lesson = page === 'lessons' ? Number(child) : p.lesson
+  const lesson = page === 'lessons' ? Number(child) : p.practiceLesson
   const setup =
     (page === 'lessons' && Number.isInteger(lesson) && lesson >= 1 && lesson <= p.lesson) ||
     (page === 'practice' && child !== 'lesson' && Object.hasOwn(modes, child))

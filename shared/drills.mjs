@@ -79,6 +79,13 @@ export function wordList(level, pool) {
   return set.filter((text) => [...text].every((c) => c === ' ' || pool.includes(c)))
 }
 
+// A single answer button would reveal the sound and reward blind taps.
+export function reviewPool(weak, lesson) {
+  if (weak.length !== 1) return weak.join('')
+  const contrast = [...course(lesson)].findLast((c) => c !== weak[0])
+  return weak[0] + contrast
+}
+
 export const survivalSize = (index) => 1 + Math.floor(index / 4)
 export const lives = (rows) => 3 - rows.filter((row) => row.target !== row.answer).length
 export const finished = (run) =>
@@ -91,6 +98,11 @@ export function prompts(
   if (mode === 'daily') random = daily(day)
   const pick = (set) => set[Math.floor(random() * set.length)]
   const group = (set, length) => Array.from({ length }, () => pick(set)).join('')
+  if (mode === 'review') {
+    // Balance the sounds, then shuffle so the learner can't rely on alternation.
+    const bag = Array.from({ length: count }, (_, i) => pool[i % pool.length])
+    return Array.from({ length: count }, () => bag.splice(Math.floor(random() * bag.length), 1)[0])
+  }
   if (mode === 'survival') return Array.from({ length: 20 }, (_, i) => group(course(lesson), survivalSize(i)))
   if (mode === 'benchmark') return Array.from({ length: 5 }, () => group(pool, 5))
   if (mode === 'calls')

@@ -486,6 +486,11 @@ export function Results({ run, state, done, restart, retry, failure }) {
   const { mode, hits, rounds, matched, total, bonus, passed, lesson } = session
   const test = mode === 'benchmark'
   const missed = run.rows.filter((r) => !correct(r, mode))
+  const resultLine = test
+    ? session.spacing + ' WPM'
+    : mode === 'lesson'
+      ? matched + ' of ' + total + ' characters correct'
+      : hits + ' of ' + rounds + ' correct'
   const title =
     mode === 'survival'
       ? hits >= 18
@@ -510,8 +515,7 @@ export function Results({ run, state, done, restart, retry, failure }) {
         <Trophy className="gold" size={42} />
         <h1>{title}</h1>
         <p>
-          {modeTitle(run)} · {test ? session.spacing + ' WPM' : hits + ' of ' + rounds + ' correct'} ·{' '}
-          {duration(session.seconds)}
+          {modeTitle(run)} · {resultLine} · {duration(session.seconds)}
         </p>
         {mode === 'survival' && (
           <p className="mint">

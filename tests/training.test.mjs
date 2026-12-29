@@ -15,8 +15,8 @@ import {
   markFor,
   validSettings
 } from '../shared/morse.mjs'
-import { fewestWords, prompts, seeded, wordList } from '../shared/drills.mjs'
-import { align, dayAt, progress, score, shiftDay } from '../shared/progress.mjs'
+import { fewestWords, prompts, reviewPool, seeded, wordList } from '../shared/drills.mjs'
+import { align, dayAt, poolKey, progress, score, shiftDay } from '../shared/progress.mjs'
 
 const day = '2026-12-29'
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, a + ' != ' + b)
@@ -112,8 +112,36 @@ test('first lesson pass threshold, locked lessons and one-time award', () => {
   assert.equal(pass.passed, true)
   const again = score(session('lesson', {}, 1), [pass], day)
   assert.equal(pass.xp - again.xp, 30)
-  assert.equal(progress([pass], day).dailyLesson, 1)
-  assert.equal(progress([pass], shiftDay(day, 1)).dailyLesson, 2)
+})
+test('practice follows attempted lessons, not the next unlocked lesson', () => {
+  const pass = score(session('lesson'), [], day)
+  const next = progress([pass], day)
+  assert.equal(next.lesson, 2)
+  assert.equal(course(next.practiceLesson), 'KM')
+  assert.equal(progress([pass], shiftDay(day, 1)).dailyLesson, 1)
+  const skipped = score(session('lesson', { lesson: 2 }, 10), [pass], day)
+  const before = progress([pass, skipped], day)
+  assert.equal(before.practiceLesson, 1)
+  assert.ok(!before.weak.includes('U'))
+  const tried = score(session('lesson', { lesson: 2 }, 3), [pass], day)
+  const history = [pass, tried]
+  assert.equal(tried.passed, false)
+  assert.equal(course(progress(history, day).practiceLesson), 'KMU')
+  assert.equal(progress(history, day).dailyLesson, 1)
+  assert.equal(progress(history, shiftDay(day, 1)).dailyLesson, 2)
+})
+test('a lone weak sound gets a familiar contrast and both actually play', () => {
+  assert.equal(reviewPool([], 1), '')
+  assert.equal(reviewPool(['M', 'K'], 1), 'MK')
+  for (let lesson = 1; lesson <= lessons; lesson++) {
+    const weak = order[lesson]
+    const pool = reviewPool([weak], lesson)
+    assert.equal(new Set(pool).size, 2)
+    assert.ok([...pool].every((c) => course(lesson).includes(c)))
+    const list = prompts({ mode: 'review', pool }, seeded('review'))
+    assert.equal(list.filter((c) => c === weak).length, 5)
+    assert.deepEqual(new Set(list), new Set(pool))
+  }
 })
 test('lessons pass on 90% of characters, whichever groups the misses fall in', () => {
   const unlocked = [{ passed: true, lesson: 18, day }]
@@ -218,6 +246,25 @@ test('sending, weak character recovery and speed records remain distinct', () =>
   assert.equal(progress([good, score(test, [], day)], day).speed, 0)
   row.answer = row.target.replaceAll(' ', '').slice(0, 23)
   assert.equal(progress([score(test, [], day)], day).speed, 8)
+})
+test('speed suggestions compare like character sets, preserving unlabelled records', () => {
+  const old = score({ ...session('benchmark'), spacing: 19 }, [], day)
+  const km = score({ ...session('benchmark'), pool: 'MK', spacing: 16 }, [], day)
+  const lettersTest = score(
+    { ...session('benchmark', { pool: letters }), pool: letters, spacing: 10 },
+    [],
+    day
+  )
+  const p = progress([old, km, lettersTest], day)
+  assert.equal(p.speed, 19)
+  assert.equal(p.speedPool, undefined)
+  assert.equal(p.speedByPool.get(poolKey('KM')), 16)
+  assert.equal(p.speedByPool.get(poolKey(letters)), 10)
+  assert.equal(p.speedByPool.has(poolKey('KMU')), false)
+  assert.equal(progress([lettersTest, km], day).speedPool, 'KM')
+  for (const invalid of ['K', 'KMK', 'ET', 'K%M', {}]) {
+    assert.throws(() => score({ ...session('benchmark'), pool: invalid }, [], day), RangeError)
+  }
 })
 test('weak characters are ones you have been taught or have copied before', () => {
   const miss = session('listen', { pool: 'K', count: 5 }, 5)

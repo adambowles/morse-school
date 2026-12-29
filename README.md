@@ -15,11 +15,11 @@ Learn International Morse code by listening and sending. Morse School runs on a 
 
 | Activity | How to use it |
 | --- | --- |
-| Listening | Copy singles or groups of up to five. Choose the current course set, letters, numbers, punctuation, all characters or your own selection. |
+| Listening | Copy singles or groups of up to five. Choose the course set, letters, numbers, punctuation, all characters or your own selection. Course drills start with K and M. Each new sound joins them after you finish its lesson with at least one answer, even if you need another attempt to pass. |
 | Sending | Press and release the straight key on screen or use Space. Aim for a dah three times as long as a dit. The key measures holds, with a two-unit threshold. Use the separate dit and dah controls or the period and minus keys for assisted entry. Check each character yourself. Gaps between taps are ungraded. |
 | Word copy and call signs | Type short words, longer words, phrases or simulated amateur radio call signs. Word copy uses your course characters, so it opens at lesson 6. Choose Letters for the full list. |
-| Weak characters | Revisit up to six recent trouble spots from sounds you have been taught or have copied before. Recent listening attempts carry more weight. Sending is tracked separately. |
-| Speed test | Copy five groups of five on one play. Enter spaces if useful. At 90% character accuracy the effective speed counts towards your best. The next test suggests a 1 WPM increase. Results reflect the chosen character set and configured playback speed. |
+| Weak characters | Revisit up to six recent trouble spots from sounds you have been taught or have copied before. A single weak character is paired with another familiar sound so you have to distinguish them by ear. Recent listening attempts carry more weight. Sending is tracked separately. |
+| Speed test | Copy five groups of five on one play. Enter spaces if useful. At 90% character accuracy the effective speed counts towards your best. The next test suggests 1 WPM above your best with that character set. Switching from K and M to the alphabet gives you a separate target. Progress also shows your overall best. |
 | Survival | Three lives and up to 20 rounds. Groups get longer every four rounds. Each miss costs a life. Try to beat your personal best without replays. |
 | Daily challenge | Ten signals using your course set at the start of the day. Score at least eight for a once-daily 50 XP bonus. |
 | Reference | Hear each character, play your own text or decode dots and dashes. Use spaces between letters and a slash between words in Morse input. |

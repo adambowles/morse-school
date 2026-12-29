@@ -9,15 +9,23 @@ export function shiftDay(day, offset) {
 }
 
 export function levelAt(sessions, before) {
-  const completed = Math.max(
-    0,
-    ...sessions.filter((s) => s.passed && (!before || s.day < before)).map((s) => s.lesson)
-  )
-  return { completed, lesson: Math.min(lessons, completed + 1) }
+  // Unlock the next lesson immediately, but introduce its sound in the lesson
+  // before using it in drills. A failed attempt still needs review.
+  let completed = 0,
+    practiceLesson = 1
+  for (const s of sessions) {
+    if (!s.lesson || (before && s.day >= before)) continue
+    if (s.passed) completed = Math.max(completed, s.lesson)
+    if (practised(s)) practiceLesson = Math.max(practiceLesson, s.lesson)
+  }
+  return { completed, practiceLesson, lesson: Math.min(lessons, completed + 1) }
 }
 
 // The Koch pass mark. Extra characters count against it.
 export const accurate = ({ matched, total }) => matched / total >= 0.9
+
+// "KM" and a custom "MK" measure the same skill. A broader set needs its own best.
+export const poolKey = (pool) => [...order].filter((c) => pool.includes(c)).join('')
 
 // Align insertions and omissions so a missed letter doesn't spoil the entire word.
 export function align(expected, answer) {
@@ -92,6 +100,14 @@ export function score(record, sessions, day) {
     (rows.length !== 1 || !/^([A-Z0-9.,?/=]{5} ){4}[A-Z0-9.,?/=]{5}$/.test(rows[0]?.target))
   )
     fail()
+  // Older speed tests didn't record the selected set. Don't guess it from a short sample.
+  let pool
+  if (mode === 'benchmark' && record.pool !== undefined) {
+    if (typeof record.pool !== 'string' || !within(record.pool.length, 2, order.length)) fail()
+    pool = poolKey(record.pool)
+    if (pool.length !== record.pool.length || [...rows[0].target].some((c) => c !== ' ' && !pool.includes(c)))
+      fail()
+  }
   const stats = {}
   let hits = 0,
     combo = 0,
@@ -143,6 +159,7 @@ export function score(record, sessions, day) {
     id,
     day,
     mode,
+    ...(pool && { pool }),
     lesson: guided ? lesson : null,
     speed,
     spacing,
@@ -175,6 +192,8 @@ const ranks = [
 const practised = (s) => s.answered !== 0
 
 export function progress(sessions, day) {
+  const speedByPool = new Map()
+  let speedPool
   const days = {},
     recent = {},
     totals = {}
@@ -198,7 +217,13 @@ export function progress(sessions, day) {
     count += s.total
     best = Math.max(best, s.best)
     if (s.mode === 'survival') survivalBest = Math.max(survivalBest, s.hits)
-    if (s.mode === 'benchmark' && accurate(s)) speed = Math.max(speed, s.spacing)
+    if (s.mode === 'benchmark' && accurate(s)) {
+      if (s.pool) speedByPool.set(s.pool, Math.max(speedByPool.get(s.pool) || 0, s.spacing))
+      if (s.spacing >= speed) {
+        speed = s.spacing
+        speedPool = s.pool
+      }
+    }
     if (s.mode === 'send') continue
     for (const [char, [right, seen]] of Object.entries(s.stats)) {
       const t = (totals[char] ??= [0, 0])
@@ -214,9 +239,9 @@ export function progress(sessions, day) {
     last = d
   }
   const streak = last && last >= shiftDay(day, -1) ? run : 0
-  const { completed, lesson } = levelAt(sessions)
+  const { completed, lesson, practiceLesson } = levelAt(sessions)
   // A sound you haven't been taught or ever copied is new, not weak.
-  const known = (c) => course(lesson).includes(c) || totals[c][0] > 0
+  const known = (c) => course(practiceLesson).includes(c) || totals[c][0] > 0
   const weak = [...order]
     .filter((c) => recent[c] < 0.96 && known(c))
     .sort((a, b) => recent[a] - recent[b])
@@ -256,10 +281,13 @@ export function progress(sessions, day) {
     count,
     best,
     speed,
+    speedPool,
+    speedByPool,
     streak,
     longest,
     completed,
     lesson,
+    practiceLesson,
     weak,
     level,
     rank,
@@ -267,7 +295,7 @@ export function progress(sessions, day) {
     medals,
     next: level ** 2 * 100,
     base: (level - 1) ** 2 * 100,
-    dailyLesson: levelAt(sessions, day).lesson,
+    dailyLesson: levelAt(sessions, day).practiceLesson,
     bonus: sessions.some((s) => s.day === day && s.bonus)
   }
 }

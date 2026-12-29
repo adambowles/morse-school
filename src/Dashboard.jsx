@@ -114,7 +114,7 @@ export function Hero({ p }) {
 }
 
 export function Dashboard({ state, p, draft, resume, discard }) {
-  const words = wordList('short', course(p.lesson)).length >= fewestWords
+  const words = wordList('short', course(p.practiceLesson)).length >= fewestWords
   const next = p.weak.length ? 'review' : words ? 'words' : 'survival'
   return (
     <>

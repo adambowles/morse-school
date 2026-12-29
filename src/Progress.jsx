@@ -1,8 +1,16 @@
 import React, { useState } from 'react'
 import { Award, LockKeyhole, ArrowRight } from 'lucide-react'
-import { letters, numbers, punctuation } from '../shared/morse.mjs'
-import { shiftDay } from '../shared/progress.mjs'
+import { letters, numbers, punctuation, order } from '../shared/morse.mjs'
+import { poolKey, shiftDay } from '../shared/progress.mjs'
 import { Bar, duration, modeTitle, percent } from './ui.jsx'
+
+function setLabel(pool) {
+  if (pool === poolKey(letters)) return 'A–Z'
+  if (pool === poolKey(numbers)) return '0–9'
+  if (pool === poolKey(punctuation)) return 'punctuation'
+  if (pool === order) return 'all characters'
+  return pool.length <= 5 ? pool : pool.length + ' characters'
+}
 
 export function Progress({ p, state }) {
   const [limit, setLimit] = useState(10)
@@ -26,7 +34,10 @@ export function Progress({ p, state }) {
             [percent(p.matched, p.count), 'Accuracy'],
             [p.best, 'Best combo'],
             [p.longest + 'd', 'Best streak'],
-            [p.speed ? p.speed + ' WPM' : '—', 'Speed test best']
+            [
+              p.speed ? p.speed + ' WPM' : '—',
+              p.speedPool ? 'Best · ' + setLabel(p.speedPool) : 'Speed test best'
+            ]
           ].map(([v, k]) => (
             <div key={k}>
               <strong>{v}</strong>
@@ -114,7 +125,10 @@ export function Progress({ p, state }) {
                     .reverse()
                     .map((s) => (
                       <tr key={s.id}>
-                        <td>{modeTitle(s)}</td>
+                        <td>
+                          {modeTitle(s)}
+                          {s.pool && ' · ' + setLabel(s.pool)}
+                        </td>
                         <td>{s.day}</td>
                         <td>{s.spacing}</td>
                         <td>{percent(s.matched, s.total)}</td>

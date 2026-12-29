@@ -3,7 +3,12 @@ import { plan } from '../shared/morse.mjs'
 let ctx, current
 export function unlock() {
   // Safari mutes Web Audio in silent mode unless the page asks for media playback.
-  if (navigator.audioSession) navigator.audioSession.type = 'playback'
+  try {
+    const session = navigator.audioSession
+    if (session && session.type !== 'playback') session.type = 'playback'
+  } catch {
+    // A restricted browser can refuse the optional mode and still play Web Audio.
+  }
   ctx ??= new AudioContext()
   if (ctx.state !== 'running') return ctx.resume()
   return Promise.resolve()

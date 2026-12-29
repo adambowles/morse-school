@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Lightbulb, ArrowRight } from 'lucide-react'
 import { course, introduced, letters, numbers, order, punctuation } from '../shared/morse.mjs'
-import { fewestWords, prompts, wordList } from '../shared/drills.mjs'
+import { fewestWords, prompts, reviewPool, wordList } from '../shared/drills.mjs'
+import { poolKey } from '../shared/progress.mjs'
 import { Listen, Slider, Speed, update, Begin, DrillLink, details } from './ui.jsx'
 
 export function Practice({ p }) {
@@ -70,12 +71,7 @@ export function Setup({ mode, lesson, p, state, start }) {
   const [size, setSize] = useState(1)
   const [wanted, setCount] = useState(10)
   const [level, setLevel] = useState('short')
-  const [settings, setSettings] = useState(() => {
-    if (mode !== 'benchmark' || !p.speed) return state.settings
-    const next = Math.min(p.speed + 1, 40)
-    return { ...state.settings, spacing: next, speed: Math.max(state.settings.speed, next) }
-  })
-  const change = (name, value) => setSettings(update(settings, name, value))
+  const [adjusted, setAdjusted] = useState(null)
   const guided = mode === 'lesson',
     send = mode === 'send',
     daily = mode === 'daily',
@@ -93,10 +89,18 @@ export function Setup({ mode, lesson, p, state, start }) {
     guided || daily
       ? course(lesson)
       : mode === 'review'
-        ? p.weak.join('')
+        ? reviewPool(p.weak, lesson)
         : mode === 'calls'
           ? letters + numbers
           : sets[set]
+  const best = test && p.speedByPool.get(poolKey(pool))
+  const next = best && Math.min(best + 1, 40)
+  const settings =
+    adjusted ??
+    (next
+      ? { ...state.settings, spacing: next, speed: Math.max(state.settings.speed, next) }
+      : state.settings)
+  const change = (name, value) => setAdjusted(update(settings, name, value))
   // Prompts don't repeat within a word session, so a short list limits its length.
   const available = mode === 'words' ? wordList(level, pool).length : Infinity
   const counts = [5, 10, 15, 20].filter((n) => n <= available)
@@ -137,12 +141,18 @@ export function Setup({ mode, lesson, p, state, start }) {
         )}
         <p>{descriptions[mode]}</p>
         {mode === 'survival' && <p className="rose">Personal best · {p.survivalBest} correct</p>}
-        {test && p.speed > 0 && <p className="mint">Personal best · {p.speed} WPM</p>}
+        {best && <p className="mint">Best with this set · {best} WPM</p>}
         {daily && p.bonus && <p className="mint">You earned today’s bonus. Play again for practice.</p>}
         {['listen', 'send', 'words', 'benchmark'].includes(mode) && (
           <label className="field">
             Character set
-            <select value={set} onChange={(e) => setPool(e.target.value)}>
+            <select
+              value={set}
+              onChange={(e) => {
+                setPool(e.target.value)
+                if (test) setAdjusted(null)
+              }}
+            >
               {(mode === 'words' ? ['Course', 'Letters'] : Object.keys(sets)).map((k) => (
                 <option key={k} value={k}>
                   {k === 'Course' ? 'Course through lesson ' + lesson : k}
@@ -157,11 +167,12 @@ export function Setup({ mode, lesson, p, state, start }) {
             <input
               value={custom}
               placeholder="e.g. KMURS"
-              onChange={(e) =>
+              onChange={(e) => {
+                if (test) setAdjusted(null)
                 setCustom(
                   [...new Set(e.target.value.toUpperCase())].filter((c) => order.includes(c)).join('')
                 )
-              }
+              }}
             />
           </label>
         )}
@@ -201,7 +212,8 @@ export function Setup({ mode, lesson, p, state, start }) {
         {available < fewestWords && (
           <p>
             Too few of these use only your course characters. Continue with{' '}
-            <a href={'#lessons/' + lesson}>Lesson {lesson}</a>, or choose Letters if you know the alphabet.
+            <a href={'#lessons/' + p.lesson}>Lesson {p.lesson}</a>, or choose Letters if you know the
+            alphabet.
           </p>
         )}
         {!guided && !test && !daily && mode !== 'survival' && counts.length > 0 && (

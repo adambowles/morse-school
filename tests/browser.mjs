@@ -83,11 +83,21 @@ try {
   await button('See results').click()
   await button('Retry save').click()
   await heading('Lesson passed')
+  await page.getByText(/13 of 14 characters correct/).waitFor()
   assert.equal(store.state().sessions.length, 1)
   assert.equal(store.state().sessions[0].hits, 9)
   assert.equal(await draft(), null)
   await button('Next lesson').click()
   await heading('Lesson 2')
+  await view('practice/review')
+  await button('Start practice').click()
+  await button('K').waitFor()
+  await button('M').waitFor()
+  assert.deepEqual(new Set((await draft()).questions), new Set(['K', 'M']))
+  await button('Pause').click()
+  page.once('dialog', (d) => d.accept())
+  await button('Discard').click()
+  await heading('Dashboard')
   await view('settings')
   await page.getByRole('slider', { name: 'Daily goal' }).fill('10')
   await button('Save settings').click()
@@ -125,6 +135,8 @@ try {
   await button('Discard').click()
   await heading('Dashboard')
   await view('practice/benchmark')
+  assert.equal(await page.getByLabel('Character set').inputValue(), 'Course')
+  assert.equal(await page.locator('.set-preview b').innerText(), 'K M')
   await page.getByLabel('Character set').selectOption('Custom')
   await page.getByPlaceholder('e.g. KMURS').fill('ET')
   await page.getByRole('slider', { name: 'Character speed' }).fill('40')
@@ -134,6 +146,25 @@ try {
   assert.equal(await button('Replay').count(), 0)
   await button('Check answer').click({ timeout: 10000 })
   await heading('Try again at a slower speed')
+  assert.equal(store.state().sessions.at(-1).pool, 'ET')
+  const sample = 'KMKMK MKMKM KMKMK MKMKM KMKMK'
+  store.finish({
+    id: 'b'.repeat(32),
+    mode: 'benchmark',
+    pool: 'MK',
+    seconds: 30,
+    speed: 20,
+    spacing: 15,
+    rows: [{ target: sample, answer: sample }]
+  })
+  await page.reload()
+  await page.getByText('Best with this set · 15 WPM').waitFor()
+  const spacing = page.getByRole('slider', { name: 'Effective speed' })
+  assert.equal(await spacing.inputValue(), '16')
+  await page.getByLabel('Character set').selectOption('Letters')
+  assert.equal(await spacing.inputValue(), '8')
+  await page.getByLabel('Character set').selectOption('Course')
+  assert.equal(await spacing.inputValue(), '16')
   await view('practice/words')
   await page.getByLabel('Character set').selectOption('Letters')
   await button('Start practice').click()
@@ -210,6 +241,10 @@ try {
     isMobile: true
   })
   phone.on('pageerror', (e) => errors.push(e.message))
+  // The optional session mode must not prevent ordinary Web Audio.
+  await phone.addInitScript(() => {
+    Object.defineProperty(navigator, 'audioSession', { value: Object.freeze({ type: 'auto' }) })
+  })
   await phone.goto(url + '/#practice/send')
   await phone.getByLabel('Character set').selectOption('Custom')
   await phone.getByPlaceholder('e.g. KMURS').fill('E')
