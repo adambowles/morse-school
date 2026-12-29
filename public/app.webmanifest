@@ -1,0 +1,9 @@
+{
+  "name": "Morse School",
+  "short_name": "Morse School",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101314",
+  "theme_color": "#101314",
+  "icons": [{ "src": "/mark.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

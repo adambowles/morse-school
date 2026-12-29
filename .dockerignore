@@ -1,0 +1,10 @@
+**
+!package*.json
+!pyproject.toml
+!version.mjs
+!vite.config.js
+!index.html
+!server/
+!public/
+!shared/
+!src/

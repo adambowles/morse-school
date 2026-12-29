@@ -1,0 +1,14 @@
+# This tag-side workflow has no checkout, scripts, artifacts or publication token.
+# The protected-default-branch workflow independently admits the ref.
+name: Tagged release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Notify trusted release admission
+        run: 'true'
