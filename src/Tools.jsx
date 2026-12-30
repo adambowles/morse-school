@@ -83,6 +83,7 @@ export function Reference({ settings }) {
 const availability = {
   installing: 'Preparing this device for offline practice…',
   ready: 'Ready for offline practice',
+  updated: 'Ready for offline practice',
   https: 'Use an HTTPS address to open Morse School offline.',
   unavailable: 'Offline launch is unavailable. Check your browser storage and reopen the app online.'
 }

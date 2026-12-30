@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { app } from '../server/app.mjs'
 import { openStore } from '../server/store.mjs'
 import { defaults } from '../shared/morse.mjs'
@@ -8,7 +10,8 @@ import { defaults } from '../shared/morse.mjs'
 export async function offlineChecks(browser) {
   const db = openStore(':memory:')
   db.settings({ settings: { ...defaults, advance: false }, revision: 0 })
-  const server = app(db).listen(0, '127.0.0.1')
+  const next = await mkdtemp(join(tmpdir(), 'school-build-'))
+  let server = app(db).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port + '/'
   const context = await browser.newContext({ viewport: { width: 320, height: 800 }, hasTouch: true })
@@ -48,8 +51,15 @@ export async function offlineChecks(browser) {
     // Close every tab and stop the real server. A fresh document needs both
     // the installed shell and the last confirmed profile to start.
     const port = server.address().port
+    // Chromium can hold a spare connection open without ever using it.
+    const stop = async () => {
+      const closed = once(server, 'close')
+      server.close()
+      server.closeAllConnections()
+      await closed
+    }
     await page.close()
-    await new Promise((resolve) => server.close(resolve))
+    await stop()
     await context.setOffline(true)
     page = await context.newPage()
     const response = await page.goto(url)
@@ -142,6 +152,42 @@ export async function offlineChecks(browser) {
     await synced()
     assert.equal(db.state().settings.goal, 8)
 
+    // Save again before the first reply arrives. One device can't conflict with itself.
+    let release
+    const held = new Promise((resolve) => (release = resolve))
+    await page.route('**/api/settings', async (route) => {
+      const response = await route.fetch()
+      await held
+      await route.fulfill({ response })
+    })
+    for (const value of ['9', '11']) {
+      const sent = page.waitForRequest('**/api/settings', { timeout: 2000 }).catch(() => {})
+      await goal().fill(value)
+      await button('Save settings').click()
+      if (value === '9') await sent
+    }
+    release()
+    await synced()
+    await page.unroute('**/api/settings')
+    assert.equal(await page.getByText('Settings changed on another device').count(), 0)
+    assert.equal(db.state().settings.goal, 11)
+
+    // An app left open offers a new build when it comes back to the front.
+    assert.equal(await page.getByText('A new version is ready.').count(), 0)
+    await cp('dist', next, { recursive: true })
+    const worker = await readFile('dist/sw.js', 'utf8')
+    await writeFile(join(next, 'sw.js'), worker.replace(/"id":"\w+"/, '"id":"next"'))
+    await stop()
+    server = app(db, next).listen(port, '127.0.0.1')
+    await once(server, 'listening')
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await text('A new version is ready.')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+    await button('Reload').click()
+    await text('Ready for offline practice')
+    assert.equal(await page.getByText('A new version is ready.').count(), 0)
+    assert.deepEqual(await page.evaluate(() => caches.keys()), ['morse-school-shell-next'])
+
     // Browser restrictions must leave ordinary server-backed use available.
     const restricted = await browser.newPage({ serviceWorkers: 'block' })
     await restricted.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }))
@@ -161,5 +207,6 @@ export async function offlineChecks(browser) {
     await context.close()
     server.close()
     db.close()
+    await rm(next, { recursive: true, force: true })
   }
 }

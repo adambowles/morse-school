@@ -2,14 +2,23 @@ import { validSettings } from '../shared/morse.mjs'
 import { byTime, dayAt, scoreAttempt } from '../shared/progress.mjs'
 import { profileTransaction } from './local.mjs'
 
+const same = (a, b) => Object.keys(a).every((k) => a[k] === b[k])
+
 // Acknowledgement is by session ID, never by the number sent. This also
 // covers a lost response after the server has already committed a write.
 export function reconcile(local, server) {
   const ids = new Set(server.sessions.map((s) => s.id))
   const pending = (local?.pending || []).filter((record) => !ids.has(record.id))
-  const edit = local?.edit
-  const saved = edit && Object.keys(edit.settings).every((k) => edit.settings[k] === server.settings[k])
-  return { server, pending, edit: saved ? null : edit }
+  const { sent } = local || {}
+  // An earlier save may still be on its way, so matching the server isn't final.
+  const sending = !!sent && server.revision === sent.revision
+  let edit = local?.edit
+  if (edit && !sending && same(edit.settings, server.settings)) edit = null
+  // The newer revision may be this device's own last save. An edit started
+  // before that reply arrived follows on from it and isn't a conflict.
+  const ours = sent && server.revision === sent.revision + 1 && same(sent.settings, server.settings)
+  if (edit && ours && edit.revision === sent.revision) edit = { ...edit, revision: server.revision }
+  return { server, pending, edit, sent: ours || sending ? sent : null }
 }
 
 export function preview({ server, pending, edit }, now = Date.now()) {
@@ -105,6 +114,7 @@ export function createSchool(render) {
       const { edit, server } = local
       if (edit && edit.revision === server.revision) {
         try {
+          await commit((latest) => ({ ...latest, sent: edit }))
           await accept(await api('settings', edit))
         } catch (error) {
           if (error.status !== 400) throw error
@@ -158,7 +168,7 @@ export function createSchool(render) {
   async function save(settings, revision) {
     if (!validSettings(settings)) throw Error('Check your settings and try again.')
     const edit = { settings, revision }
-    const saved = await commit((current) => ({ ...current, edit }))
+    const saved = await commit((current) => reconcile({ ...current, edit }, current.server))
     if (!saved) return accept(await api('settings', edit))
     sync()
   }

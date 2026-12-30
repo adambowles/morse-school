@@ -1,5 +1,7 @@
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -77,4 +79,24 @@ test('HTTP health, version, input bounds, same-origin writes and parallel retrie
   const attempts = await Promise.all([call(record), call(record)])
   for (const r of attempts) assert.equal((await r.json()).sessions.length, 1)
   assert.equal(db.state().sessions.length, 1)
+})
+
+test('shutdown closes the database despite a browser’s unused connection', { timeout: 10000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'school-'))
+  const path = join(dir, 'school.sqlite')
+  const child = spawn(process.execPath, ['server/index.mjs'], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DB_PATH: path },
+    stdio: ['ignore', 'pipe', 'inherit']
+  })
+  t.after(() => {
+    child.kill('SIGKILL')
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const [ready] = await once(child.stdout, 'data')
+  const spare = connect(Number(/port (\d+)/.exec(ready)[1]), '127.0.0.1')
+  spare.on('error', () => {})
+  await once(spare, 'connect')
+  child.kill('SIGTERM')
+  assert.deepEqual(await once(child, 'exit'), [0, null])
+  assert.equal(existsSync(path + '-wal'), false)
 })

@@ -11,7 +11,8 @@ import {
   Zap,
   Volume2,
   VolumeX,
-  ChevronsUp
+  ChevronsUp,
+  RefreshCw
 } from 'lucide-react'
 import { Dashboard, Lessons } from './Dashboard.jsx'
 import { Practice, Setup } from './Practice.jsx'
@@ -20,7 +21,7 @@ import { Settings, Reference } from './Tools.jsx'
 import { Session, Results } from './Session.jsx'
 import { Bar, modeTitle } from './ui.jsx'
 import { silence } from './audio.mjs'
-import { installShell } from './local.mjs'
+import { checkShell, installShell } from './local.mjs'
 import { createSchool } from './sync.mjs'
 import { SyncStatus } from './SyncStatus.jsx'
 import { modes, finished } from '../shared/drills.mjs'
@@ -112,14 +113,18 @@ function App() {
     const check = () => {
       if (!document.hidden) school.sync()
     }
+    const show = () => {
+      check()
+      if (!document.hidden) checkShell()
+    }
     window.addEventListener('online', check)
     window.addEventListener('offline', school.disconnect)
-    document.addEventListener('visibilitychange', check)
+    document.addEventListener('visibilitychange', show)
     const timer = setInterval(check, 30000)
     return () => {
       window.removeEventListener('online', check)
       window.removeEventListener('offline', school.disconnect)
-      document.removeEventListener('visibilitychange', check)
+      document.removeEventListener('visibilitychange', show)
       clearInterval(timer)
     }
   }, [school])
@@ -261,6 +266,14 @@ function App() {
           </div>
         </header>
         <SyncStatus status={status} retry={school.sync} inSettings={page === 'settings'} />
+        {shell === 'updated' && (
+          <div className="sync-status" role="status">
+            <span>A new version is ready.</span>
+            <button className="text" onClick={() => location.reload()}>
+              <RefreshCw size={14} /> Reload
+            </button>
+          </div>
+        )}
         {error && (
           <div role="alert">
             {error}{' '}
