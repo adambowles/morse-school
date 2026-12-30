@@ -14,6 +14,12 @@ Learn International Morse code by listening and sending. Morse School runs on a 
 3. Start at 20 WPM character speed and 8 WPM effective speed. [Farnsworth spacing](https://morsecode.world/international/timing/farnsworth.html) gives you time between sounds. Shorten the gaps as recognition improves. Matching the two speeds gives standard timing.
 4. Set a daily goal in **Settings**. Try 15 minutes a day and work towards 15 effective WPM. Start at a comfortable volume. Use **Test sound** before wearing headphones. On iOS 17 or later the app asks Safari to play in silent mode.
 
+### Vibration
+
+On phones with a supported browser, such as Chrome on Android, you can feel the dits and dahs as you listen or send. Vibration is on by default. Try **Settings → Sound and speed → Test sound** to feel K and M.
+
+Untick **Morse vibration on this device** to turn it off immediately. This choice stays in the current browser, including offline. The option only appears when the browser provides the Vibration API. The phone’s vibration settings and hardware can affect what you feel.
+
 ### Practice
 
 | Activity | How to use it |

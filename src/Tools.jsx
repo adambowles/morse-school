@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Check, Download } from 'lucide-react'
 import { codes, letters, numbers, punctuation, normalise, decode } from '../shared/morse.mjs'
 import { Speed, Slider, Listen, update } from './ui.jsx'
+import { setVibration, supportsVibration, vibrationEnabled } from './vibration.mjs'
 
 export function Reference({ settings }) {
   const [input, write] = useState('')
@@ -109,6 +110,23 @@ function downloadProfile(state) {
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
+function VibrationToggle() {
+  const [saved, setSaved] = useState(true)
+  return (
+    <>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          defaultChecked={vibrationEnabled()}
+          onChange={(e) => setSaved(setVibration(e.target.checked))}
+        />
+        Morse vibration on this device
+      </label>
+      {!saved && <p role="alert">Storage unavailable. Your vibration choice lasts until you reload.</p>}
+    </>
+  )
+}
+
 export function Settings({ state, school, shell, status }) {
   const [form, set] = useState(null)
   const { settings, revision } = form || state
@@ -205,6 +223,7 @@ export function Settings({ state, school, shell, status }) {
         <Slider {...props} name="pitch" label="Tone" unit=" Hz" step={10} />
         <Speed {...props} />
         <Slider {...props} name="keySpeed" label="Straight key speed" />
+        {supportsVibration && <VibrationToggle />}
         <Listen text="KM KM" settings={settings}>
           Test sound
         </Listen>

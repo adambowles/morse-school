@@ -23,6 +23,7 @@ const button = (name) => page.getByRole('button', { name, exact: true })
 const link = (name) => page.getByRole('link', { name, exact: true })
 const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor()
 const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('school.draft.v1')))
+const pulses = () => page.evaluate(() => window.pulses)
 const view = async (route) => {
   await page.goto(url + '/#' + route)
   await page.waitForSelector('.content')
@@ -54,6 +55,11 @@ async function checkIcons() {
 // Chromium has no audio session. Safari needs one set to play in silent mode.
 await page.addInitScript(() => {
   Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })
+  window.pulses = []
+  navigator.vibrate = (pattern) => {
+    window.pulses.push(pattern)
+    return true
+  }
 })
 // Spy on a real Web Audio oscillator, keeping the clock and audio graph intact.
 await page.addInitScript(() => {
@@ -75,13 +81,17 @@ try {
   await view('dashboard')
   await link('Start lesson').click()
   await button('Hear K').click()
+  await page.waitForFunction(() => window.pulses.length)
+  assert.deepEqual((await pulses())[0], [180, 60, 60, 60, 180])
   assert.ok(await page.evaluate(() => window.notesPlayed > 0))
   assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback')
   await button('Start listening').click()
   await button('Replay').click()
+  await page.waitForFunction(() => Array.isArray(window.pulses.at(-1)))
   const { questions } = await draft()
   await page.keyboard.press(questions[0])
   await heading('Correct')
+  assert.equal((await pulses()).at(-1), 0)
   await button('Pause').click()
   await button('Save and exit').click()
   await page.reload()
@@ -125,10 +135,25 @@ try {
   await button('Discard').click()
   await heading('Dashboard')
   await view('settings')
+  const vibration = page.getByLabel('Morse vibration on this device')
+  assert.ok(await vibration.isChecked())
+  await button('Test sound').click()
+  await page.waitForFunction(() => window.pulses.at(-1)?.length === 9)
+  await vibration.uncheck()
+  assert.equal((await pulses()).at(-1), 0)
   await page.getByRole('slider', { name: 'Daily goal' }).fill('10')
   await button('Save settings').click()
   await page.getByText('Saved', { exact: true }).waitFor()
   assert.equal(store.state().settings.goal, 10)
+  await page.reload()
+  assert.equal(await vibration.isChecked(), false)
+  await view('lessons/1')
+  await button('Hear K').click()
+  await page.waitForFunction(() => window.notesPlayed > 0)
+  await page.getByRole('button', { name: 'Hear K', pressed: false }).waitFor()
+  assert.deepEqual(await pulses(), [])
+  await view('settings')
+  await vibration.check()
 
   await view('practice/send')
   await page.getByLabel('Character set').selectOption('Custom')
@@ -136,10 +161,12 @@ try {
   await button('Start practice').click()
   await button('Straight key').waitFor()
   await page.keyboard.press('Space', { delay: 55 })
+  assert.deepEqual((await pulses()).slice(-2), [2000, 0])
   await button('Check answer').click()
   await heading('Correct')
   await button('Straight key').waitFor()
   await button('Straight key').click({ delay: 55 })
+  assert.deepEqual((await pulses()).slice(-2), [2000, 0])
   await button('Check answer').click()
   await heading('Correct')
   await button('Pause').click()
@@ -273,10 +300,15 @@ try {
     isMobile: true
   })
   phone.on('pageerror', (e) => errors.push(e.message))
-  // The optional session mode must not prevent ordinary Web Audio.
+  // Browsers without vibration and with read-only audio sessions still play audio.
   await phone.addInitScript(() => {
     Object.defineProperty(navigator, 'audioSession', { value: Object.freeze({ type: 'auto' }) })
+    Object.defineProperty(navigator, 'vibrate', { value: undefined })
   })
+  await phone.goto(url + '/#settings')
+  await phone.getByRole('button', { name: 'Test sound' }).tap()
+  await phone.locator('button[aria-pressed="true"]').waitFor()
+  assert.equal(await phone.getByLabel('Morse vibration on this device').count(), 0)
   await phone.goto(url + '/#practice/send')
   await phone.getByLabel('Character set').selectOption('Custom')
   await phone.getByPlaceholder('e.g. KMURS').fill('E')

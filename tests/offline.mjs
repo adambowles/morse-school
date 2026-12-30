@@ -22,6 +22,7 @@ export async function offlineChecks(browser) {
   const text = (value) => page.getByText(value, { exact: true }).waitFor()
   const button = (name) => page.getByRole('button', { name, exact: true })
   const goal = () => page.getByLabel('Daily goal')
+  const vibration = () => page.getByLabel('Morse vibration on this device')
   const synced = () => page.locator('.sync-status').waitFor({ state: 'hidden' })
   const complete = async (daily = false) => {
     await button(daily ? 'Start challenge' : 'Start listening').click()
@@ -67,11 +68,14 @@ export async function offlineChecks(browser) {
     await text('Meet K and M')
     await page.locator('.sync-status').getByText('Offline').waitFor()
     await page.goto(url + '#settings')
+    assert.ok(await vibration().isChecked())
+    await vibration().uncheck()
     await goal().fill('10')
     await button('Save settings').click()
     await text('Saved on this device')
     await page.reload()
     assert.equal(await goal().inputValue(), '10')
+    assert.equal(await vibration().isChecked(), false)
 
     await page.goto(url + '#lessons/1')
     const first = await complete()
@@ -140,6 +144,7 @@ export async function offlineChecks(browser) {
     await button('Use server settings').click()
     await text('Saved')
     assert.equal(await goal().inputValue(), '25')
+    assert.equal(await vibration().isChecked(), false)
     assert.equal(db.state().revision, 4)
     // An ordinary offline edit syncs on its own, even after a reload.
     await context.setOffline(true)
