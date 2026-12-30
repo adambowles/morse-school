@@ -32,14 +32,27 @@ export function profileTransaction(update) {
   })
 }
 
+let registration
+// An installed app can stay open for days, so look for a new build whenever it
+// comes back to the front. The browser only checks by itself when a page loads.
+export function checkShell() {
+  registration?.update().catch(() => {})
+}
+
 export async function installShell(notify) {
   if (!window.isSecureContext) return notify('https')
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return notify('unavailable')
   try {
     // An existing worker can control an offline launch even if the browser
     // cannot check for a newer version of sw.js.
-    if (navigator.serviceWorker.controller) notify('ready')
-    const registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+    let controlled = !!navigator.serviceWorker.controller
+    if (controlled) notify('ready')
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // The first worker takes over the page that installed it. Any later one is an update.
+      if (controlled) notify('updated')
+      controlled = true
+    })
+    registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
     const worker = registration.installing
     if (worker) {
       worker.addEventListener('statechange', () => {
@@ -47,7 +60,7 @@ export async function installShell(notify) {
       })
     }
     await navigator.serviceWorker.ready
-    notify('ready')
+    notify((shell) => (shell === 'updated' ? shell : 'ready'))
   } catch {
     if (!navigator.serviceWorker.controller) notify('unavailable')
   }

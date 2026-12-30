@@ -88,6 +88,32 @@ test('lost acknowledgements remove only confirmed results and matching settings'
   assert.deepEqual(preview(synced, now), db.state())
 })
 
+test('a newer edit follows this device’s own save, but not another device’s', (t) => {
+  const db = openStore(':memory:', zone, () => now)
+  t.after(() => db.close())
+  const first = { revision: 0, settings: { ...defaults, goal: 20 } }
+  const second = { revision: 0, settings: { ...defaults, goal: 25 } }
+  const waiting = reconcile({ pending: [], edit: second, sent: first }, db.state())
+  assert.equal(waiting.edit.revision, 0)
+  db.settings(first)
+  // The reply to the first save was late or lost while the second was made.
+  const followed = reconcile(waiting, db.state())
+  assert.deepEqual(followed.edit, { ...second, revision: 1 })
+  // A form opened before the reply but saved after it still follows on.
+  const late = reconcile(reconcile({ pending: [], edit: first, sent: first }, db.state()), db.state())
+  assert.equal(late.edit, null)
+  assert.equal(reconcile({ ...late, edit: second }, db.state()).edit.revision, 1)
+  // Changing back before the first save lands must still undo it.
+  const start = { settings: defaults, revision: 0, sessions: [] }
+  const undo = reconcile({ pending: [], edit: { revision: 0, settings: defaults }, sent: first }, start)
+  assert.deepEqual(undo.edit, { revision: 0, settings: defaults })
+  assert.deepEqual(reconcile(undo, db.state()).edit, { revision: 1, settings: defaults })
+  // Another device saved in between, so the learner has to choose.
+  db.settings({ revision: 1, settings: { ...defaults, goal: 30 } })
+  assert.equal(reconcile({ ...waiting, edit: second }, db.state()).edit.revision, 0)
+  assert.equal(reconcile({ ...late, edit: second }, db.state()).edit.revision, 0)
+})
+
 test('a missing prerequisite after a restore does not discard a queued lesson or block practice', (t) => {
   const db = openStore(':memory:', zone, () => now)
   t.after(() => db.close())

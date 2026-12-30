@@ -8,5 +8,10 @@ server.listen(Number(process.env.PORT || 3000), process.env.HOST || '127.0.0.1',
   console.log(`Morse School ${APP_VERSION} ready on port ${server.address().port}`)
 })
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => server.close(() => store.close()))
+  process.once(signal, () => {
+    server.close(() => store.close())
+    // Browsers open spare connections that may never send a request, and Node
+    // waits for those forever. Give real requests a moment, then hang up.
+    setTimeout(() => server.closeAllConnections(), 2000).unref()
+  })
 }
