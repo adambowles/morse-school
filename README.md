@@ -18,7 +18,9 @@ Learn International Morse code by listening and sending. Morse School runs on a 
 
 On phones with a supported browser, such as Chrome on Android, you can feel the dits and dahs as you listen or send. Vibration is on by default. Try **Settings → Sound and speed → Test sound** to feel K and M.
 
-Untick **Morse vibration on this device** to turn it off immediately. This choice stays in the current browser, including offline. The option only appears when the browser provides the Vibration API. The phone’s vibration settings and hardware can affect what you feel.
+Speed tests and Survival don’t vibrate, so those scores come from listening alone.
+
+Untick **Morse vibration on this device** to turn it off immediately. This choice stays in the current browser, including offline. The option only appears when the browser provides the Vibration API. iPhone browsers don’t. The phone’s vibration settings and hardware can affect what you feel.
 
 ### Practice
 

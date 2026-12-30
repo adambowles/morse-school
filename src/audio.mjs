@@ -47,7 +47,7 @@ function voice(settings, done) {
   return { wave, amplitude: gain.gain, level: settings.volume * 0.002 }
 }
 
-export function play(text, settings, done) {
+export function play(text, settings, done, vibrate = true) {
   const { notes, end } = plan(text, settings)
   const { wave, amplitude, level } = voice(settings, done)
   const origin = ctx.currentTime + 0.045
@@ -59,7 +59,7 @@ export function play(text, settings, done) {
     amplitude.linearRampToValueAtTime(0, t + duration)
   }
   wave.stop(origin + end + 0.005)
-  vibrateNotes(notes, () => ctx.currentTime - origin)
+  if (vibrate) vibrateNotes(notes, () => ctx.currentTime - origin)
   return () => {
     const elapsed = ctx.currentTime - origin
     return notes.some((n) => elapsed >= n.start && elapsed < n.start + n.duration)
