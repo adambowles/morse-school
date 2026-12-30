@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { defaults, validSettings } from '../shared/morse.mjs'
-import { dayAt, score } from '../shared/progress.mjs'
+import { byTime, dayAt, scoreAttempt } from '../shared/progress.mjs'
 
 export function openStore(path, zone = 'Europe/London', now = Date.now) {
   const today = () => dayAt(now(), zone)
@@ -29,7 +29,7 @@ export function openStore(path, zone = 'Europe/London', now = Date.now) {
       zone,
       revision,
       settings: JSON.parse(value),
-      sessions: list.all().map((row) => JSON.parse(row.summary))
+      sessions: list.all().map((row) => JSON.parse(row.summary)).sort(byTime)
     }
   }
   return {
@@ -46,9 +46,9 @@ export function openStore(path, zone = 'Europe/London', now = Date.now) {
     finish(record) {
       db.exec('BEGIN IMMEDIATE')
       try {
-        const { day, sessions } = state()
+        const { sessions } = state()
         if (!sessions.some((s) => s.id === record.id)) {
-          const summary = score(record, sessions, day)
+          const summary = scoreAttempt(record, sessions, zone, now())
           db.prepare('INSERT INTO sessions VALUES (?, ?)').run(summary.id, JSON.stringify(summary))
         }
         db.exec('COMMIT')

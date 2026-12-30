@@ -29,7 +29,17 @@ Learn International Morse code by listening and sending. Morse School runs on a 
 
 **Progress** shows your rank, streaks, time, achievements, accuracy by character and session history. An omitted letter is aligned with its neighbours so the rest of a word can still score. Each matching character earns 2 XP, a perfect session adds 10 and each first lesson pass adds 30. A streak counts consecutive days with a completed session. Skipping every prompt doesn’t count. The calendar uses Europe/London by default. The daily goal counts time answering prompts in finished sessions, excluding pauses and feedback, capped at two minutes per prompt or ten minutes per speed test.
 
-Normal sessions checkpoint each submitted answer in this browser. **Pause → Save and exit** lets you resume from the dashboard. Speed tests and Survival are uninterrupted attempts. If saving fails, retry with the same session ID. Only completed session summaries and settings go into SQLite. An unfinished session stays on its device. Use one training tab at a time.
+Normal sessions checkpoint each submitted answer in this browser. **Pause → Save and exit** lets you resume from the dashboard. Speed tests and Survival are uninterrupted attempts. Only completed session summaries and settings go into SQLite. An unfinished session stays on its device. Use one training tab at a time.
+
+## Practise offline
+
+Open the production app over **HTTPS** while you can reach your server. On iPhone, open the site in Safari, choose **Share → Add to Home Screen**, enable **Open as Web App** and tap **Add**. Open the icon while still connected. Check **Settings → Progress data** for **Ready for offline practice** on each device before heading out. See the [Unraid guide](docs/unraid.md#offline-access) for the private network setup.
+
+You can now close and reopen the app, play sounds, finish lessons, unlock the next one and change settings without a connection. The offline indicator shows how many changes are waiting. Practice counts on the day you finish in the school’s time zone. Keep your device clock accurate.
+
+Open the app again when the server is reachable. It syncs automatically while open. The server checks each attempt and awards each first pass and daily bonus once, so provisional XP can change if you practised on two devices. If settings conflict, **Settings** shows the differences and lets you choose which copy to keep. Leave the app open until the pending count clears.
+
+Unsynced results live in this browser or installed app. Clearing site data, removing the app or losing browser storage can erase them. Sync before changing addresses, browsers or devices. **Export data** includes pending summaries for reference.
 
 ## Run from source
 

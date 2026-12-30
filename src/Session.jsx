@@ -344,6 +344,7 @@ export function Session({ initial, save, exit, finish }) {
     const seconds = run.seconds + stopClock()
     clock.current.spent = 0
     const updated = { ...run, rows: [...run.rows, { target, answer }], seconds, spent: 0 }
+    if (finished(updated)) updated.completedAt = Date.now()
     setRun(updated)
     save(updated)
     if (test) return finish(updated)
@@ -455,7 +456,7 @@ export function Session({ initial, save, exit, finish }) {
   )
 }
 
-export function Results({ run, state, done, restart, retry, failure }) {
+export function Results({ run, state, done, restart, retry, failure, children }) {
   const session = state.sessions.find((s) => s.id === run.id)
   if (!session)
     return (
@@ -511,6 +512,7 @@ export function Results({ run, state, done, restart, retry, failure }) {
               : 'Session complete'
   return (
     <main className="room results">
+      {children}
       <section className="panel">
         <Trophy className="gold" size={42} />
         <h1>{title}</h1>
