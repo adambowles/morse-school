@@ -27,6 +27,29 @@ const view = async (route) => {
   await page.waitForSelector('.content')
   await page.evaluate(() => document.fonts.ready)
 }
+async function checkIcons() {
+  const href = (selector) => page.locator('link' + selector).getAttribute('href')
+  const response = await page.request.get(url + (await href('[rel="manifest"]')))
+  const { icons } = await response.json()
+  const pngs = icons.filter((icon) => icon.type === 'image/png')
+  assert.deepEqual(pngs.map((icon) => icon.sizes).sort(), ['192x192', '512x512'])
+  const linkedIcons = [
+    { src: await href('[rel="apple-touch-icon"][sizes="180x180"]'), type: 'image/png', sizes: '180x180' },
+    { src: await href('[rel="icon"][href$=".svg"]'), type: 'image/svg+xml' },
+    { src: await href('[rel="icon"][href$=".ico"]'), type: 'image/x-icon' }
+  ]
+  for (const { src, type, sizes } of [...pngs, ...linkedIcons]) {
+    const asset = await page.request.head(url + src)
+    assert.equal(asset.headers()['content-type'], type, src)
+    const dimensions = await page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      return image.naturalWidth + 'x' + image.naturalHeight
+    }, src)
+    if (sizes) assert.equal(dimensions, sizes, src)
+  }
+}
 // Chromium has no audio session. Safari needs one set to play in silent mode.
 await page.addInitScript(() => {
   Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })
@@ -42,6 +65,7 @@ await page.addInitScript(() => {
 })
 try {
   await view('dashboard')
+  await checkIcons()
   // Nothing in the word list uses only K and M.
   assert.equal(await page.locator('.drill', { hasText: 'Word copy' }).count(), 0)
   await view('practice/words')
@@ -178,6 +202,10 @@ try {
   await page.getByText('SOS', { exact: true }).waitFor()
   for (const width of [320, 390, 800, 1366]) {
     await page.setViewportSize({ width, height: 820 })
+    const brand = page.locator('img[src="/mark.svg"]:visible')
+    await brand.evaluate((image) => image.decode())
+    await brand.click()
+    await heading('Dashboard')
     for (const route of [
       'dashboard',
       'lessons',

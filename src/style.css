@@ -244,8 +244,13 @@ p a:hover,
   font-weight: 695;
   margin: 0 8px 40px;
 }
-.brand img {
-  width: 34px;
+.brand img,
+.mobile-brand img {
+  display: block;
+  border-radius: 22%;
+}
+.mobile-brand {
+  display: none;
 }
 nav {
   display: flex;
@@ -1092,7 +1097,7 @@ th {
   }
   .brand {
     font-size: 0;
-    margin-left: 6px;
+    justify-content: center;
     gap: 0;
   }
   nav a {
@@ -1169,6 +1174,18 @@ th {
   }
   header {
     margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .page-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .mobile-brand {
+    display: block;
+    padding: 5px;
+    margin: -5px;
   }
   h1 {
     font-size: 24px;

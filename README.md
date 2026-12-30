@@ -1,4 +1,7 @@
-# Morse School
+<h1 align="center">
+  <img src="public/mark.svg" alt="" width="96" height="96"><br>
+  Morse School
+</h1>
 
 Learn International Morse code by listening and sending. Morse School runs on a private home server and shares one learner’s progress across phones and computers.
 
