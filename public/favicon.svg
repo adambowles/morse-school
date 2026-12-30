@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16">
+  <title>Morse School</title>
+  <rect width="16" height="16" rx="3" fill="#032328"/>
+  <path fill="none" stroke="#71efbd" stroke-width="1.25" stroke-linecap="round"
+        d="M5.5 1.5a3.5 3.5 0 0 0 0 5m5-5a3.5 3.5 0 0 1 0 5M8 4v6"/>
+  <circle cx="8" cy="4" r="1.4" fill="#ffba15"/>
+  <path fill="#71efbd" d="M.8 12.5 4 6.6l4 3.6 4-3.6 3.2 5.9H12l-.9-2L8 13l-3.1-2.5-.9 2zM5 14h2.5v1H5zm3.5 0H11v1H8.5z"/>
+</svg>

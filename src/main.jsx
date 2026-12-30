@@ -64,7 +64,7 @@ function Sidebar({ page, p }) {
   return (
     <aside className="sidebar">
       <a className="brand" href="#dashboard">
-        <img alt="" src="/mark.svg" />
+        <img alt="" src="/mark.svg" width="40" height="40" />
         Morse School
       </a>
       <nav aria-label="Main">
@@ -253,7 +253,12 @@ function App() {
       <Sidebar {...{ page, p }} />
       <main className="content">
         <header>
-          <h1>{setup ? modeTitle({ mode, lesson }) : name}</h1>
+          <div className="page-title">
+            <a href="#dashboard" className="mobile-brand" aria-label="Morse School home">
+              <img alt="" src="/mark.svg" width="34" height="34" />
+            </a>
+            <h1>{setup ? modeTitle({ mode, lesson }) : name}</h1>
+          </div>
           <div className="counters">
             <a href="#progress" title="Practice streak">
               <Flame className="orange" size={19} fill="currentColor" />
