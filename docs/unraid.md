@@ -31,6 +31,17 @@ For phone access, set `BIND_IP` to your server’s LAN IP before starting and us
 
 Compose runs the process as the image’s non-root node user. The SQLite database is at `/data/school.sqlite`. The named volume handles permissions automatically. If substituting an Unraid appdata bind mount, use a local filesystem supporting SQLite locking and grant UID 1000 write access only to that directory.
 
+## Offline access
+
+Offline launch uses a service worker. Browsers require a secure address for it. The ordinary HTTP LAN address still works for online use. The localhost exception only helps on the machine running the browser.
+
+1. Give the app its own private HTTPS hostname with a certificate trusted by the phone. Use your existing reverse proxy to forward the whole site at `/` to the app’s HTTP port. Keep access restricted to your LAN or private network. No new Compose variables or accounts are needed.
+2. Check that `/sw.js` serves JavaScript, that `/api/health` returns the expected version and that your proxy respects `Cache-Control`. Keep the same HTTPS address for future visits. Browser storage is separate for different hosts, schemes and ports.
+3. Finish syncing any work at the previous address first. On iPhone, [add the HTTPS site to the Home Screen](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/ios) and open the icon while connected. Check **Settings → Progress data** for **Ready for offline practice**.
+4. Try a cold launch in flight mode, complete a drill, then reconnect to your private network and reopen the app. The pending count should clear and the result should appear on a second device. Use **Retry** if needed.
+
+The service worker caches the app files. IndexedDB holds the last confirmed profile, changed settings and unsynced attempts. Keep the app open for automatic sync on reconnection. The app also retries on return to the foreground and every 30 seconds while visible. Browser storage can be cleared or evicted. Backups of the server volume only cover synced data.
+
 ## Updates and recovery
 
 Stop the stack and back up the entire `/data` volume before an upgrade. Include any SQLite journal files. The settings export is for inspecting your records, not a database restore. For the default stack, use these commands from the Compose directory to make a dated backup in the current directory.
@@ -43,4 +54,4 @@ docker compose start
 
 To upgrade, set the desired tag, pull and recreate the service. Keep the volume. Avoid `docker compose down -v` as it removes the database. To restore, stop the app, retain the existing data separately and restore the whole backed-up directory into an empty writable volume with its original ownership. Start the matching image version and check health and history.
 
-If the app cannot write data, check the volume permissions and available disk space. If a session cannot save, keep the original tab open and use **Retry save** after reconnecting. Reloading a browser without local storage may lose an unfinished round.
+If the app cannot write data, check the volume permissions and available disk space. If a session cannot save, keep the original tab open and use **Retry save** after reconnecting. Reloading a browser without local storage may lose an unfinished round. After a server update, reopen the app online to pick up the new files. Avoid clearing browser storage while changes are pending.

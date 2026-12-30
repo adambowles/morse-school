@@ -338,6 +338,26 @@ nav a:last-child:before {
 header {
   margin-bottom: 28px;
 }
+.sync-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -10px 0 12px;
+  min-height: 36px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.sync-status > svg {
+  color: var(--gold);
+}
+.sync-status a {
+  color: var(--mint);
+}
+.sync-status button {
+  flex: none;
+  min-height: 40px;
+  margin-left: auto;
+}
 .counters {
   gap: 23px;
 }
@@ -883,6 +903,12 @@ td:first-child {
 th {
   color: var(--soft);
   font-weight: 540;
+}
+.differences {
+  margin-bottom: 20px;
+}
+.differences td:first-child {
+  white-space: normal;
 }
 .room {
   max-width: 740px;

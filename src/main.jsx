@@ -20,6 +20,9 @@ import { Settings, Reference } from './Tools.jsx'
 import { Session, Results } from './Session.jsx'
 import { Bar, modeTitle } from './ui.jsx'
 import { silence } from './audio.mjs'
+import { installShell } from './local.mjs'
+import { createSchool } from './sync.mjs'
+import { SyncStatus } from './SyncStatus.jsx'
 import { modes, finished } from '../shared/drills.mjs'
 import { progress } from '../shared/progress.mjs'
 import './style.css'
@@ -33,18 +36,6 @@ const pages = {
   settings: ['Settings', Settings2, Settings]
 }
 
-async function api(path, body) {
-  const response = await fetch('/api/' + path, {
-    method: body ? 'POST' : 'GET',
-    signal: AbortSignal.timeout(10000),
-    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  }).catch(() => {
-    throw Error('Cannot reach Morse School. Check your connection and try again.')
-  })
-  const data = await response.json()
-  if (!response.ok) throw Error(data.error || 'Request failed. Try again.')
-  return data
-}
 function id() {
   // getRandomValues also works on a private LAN over HTTP.
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(
@@ -94,25 +85,16 @@ function Sidebar({ page, p }) {
 }
 function App() {
   const [route, go] = useState(location.hash)
-  const [state, setState] = useState(null)
+  const [status, render] = useState({})
+  const [shell, setShell] = useState('installing')
+  const [school] = useState(() => createSchool(render))
+  const { state } = status
   const [error, setError] = useState('')
   const [run, training] = useState(null)
   const [result, report] = useState(null)
   const [failure, failed] = useState('')
   const [draft, setDraft] = useState(readDraft)
   const p = useMemo(() => state && progress(state.sessions, state.day), [state])
-  const request = React.useRef(0)
-  async function refresh() {
-    const token = ++request.current
-    try {
-      const next = await api('state')
-      if (token !== request.current) return
-      setState(next)
-      setError('')
-    } catch (err) {
-      if (token === request.current) setError(err.message)
-    }
-  }
   useEffect(() => {
     function routeChanged() {
       go(location.hash)
@@ -125,18 +107,22 @@ function App() {
     return () => window.removeEventListener('hashchange', routeChanged)
   }, [])
   useEffect(() => {
-    if (run || result) return
+    installShell(setShell)
+    school.load()
     const check = () => {
-      if (!document.hidden) refresh()
+      if (!document.hidden) school.sync()
     }
-    check()
+    window.addEventListener('online', check)
+    window.addEventListener('offline', school.disconnect)
     document.addEventListener('visibilitychange', check)
-    const timer = setInterval(check, 60000)
+    const timer = setInterval(check, 30000)
     return () => {
+      window.removeEventListener('online', check)
+      window.removeEventListener('offline', school.disconnect)
       document.removeEventListener('visibilitychange', check)
       clearInterval(timer)
     }
-  }, [run, result])
+  }, [school])
   function saveDraft(value) {
     setDraft(value)
     try {
@@ -174,9 +160,9 @@ function App() {
     failed('')
     window.scrollTo(0, 0)
     const { mode, id, day, rows, seconds, settings, lesson } = complete
-    ++request.current
     try {
-      const next = await api('sessions', {
+      await school.submit({
+        completedAt: complete.completedAt ?? Date.now(),
         mode,
         id,
         day,
@@ -187,11 +173,12 @@ function App() {
         speed: mode === 'send' ? settings.keySpeed : settings.speed,
         spacing: mode === 'send' ? settings.keySpeed : settings.spacing
       })
-      setState(next)
       setError('')
       if (!readDraft() || readDraft().id === id) saveDraft(null)
     } catch (err) {
-      failed(err.message)
+      failed(
+        err instanceof RangeError ? err.message : 'Could not save this session. Keep this tab open and retry.'
+      )
     }
   }
   function restart(missed) {
@@ -203,26 +190,26 @@ function App() {
       questions: missed.map((r) => r.target)
     })
   }
-  async function save(settings, revision) {
-    ++request.current
-    const next = await api('settings', { settings, revision })
-    setState(next)
-    setError('')
-    return next.revision
-  }
-  if (!state)
+  if (!state) {
+    const message =
+      status.problem || (status.offline && 'Connect to your server once to set up offline practice.')
     return (
       <main className="room">
-        <p>{error || 'Loading Morse School…'}</p>
-        {error && (
-          <button className="primary" onClick={refresh}>
+        <p>{message || 'Loading Morse School…'}</p>
+        {message && (
+          <button className="primary" onClick={school.sync}>
             Retry
           </button>
         )}
       </main>
     )
+  }
   if (result)
-    return <Results {...{ state, done, restart, failure }} run={result} retry={() => finish(result)} />
+    return (
+      <Results {...{ state, done, restart, failure }} run={result} retry={() => finish(result)}>
+        <SyncStatus status={status} retry={school.sync} result />
+      </Results>
+    )
   if (run)
     return (
       <Session
@@ -273,11 +260,12 @@ function App() {
             </a>
           </div>
         </header>
+        <SyncStatus status={status} retry={school.sync} inSettings={page === 'settings'} />
         {error && (
           <div role="alert">
             {error}{' '}
-            <button className="text" onClick={refresh}>
-              Retry
+            <button className="text" onClick={() => setError('')}>
+              Dismiss
             </button>
           </div>
         )}
@@ -286,7 +274,7 @@ function App() {
         ) : (
           <Page
             key={route}
-            {...{ state, p, save, resume, discard }}
+            {...{ state, p, school, shell, status, resume, discard }}
             draft={pending}
             settings={state.settings}
           />

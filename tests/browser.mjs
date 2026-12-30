@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { openStore } from '../server/store.mjs'
 import { app } from '../server/app.mjs'
+import { offlineChecks } from './offline.mjs'
 
 const executablePath =
   process.env.CHROME_PATH ||
@@ -107,6 +108,7 @@ try {
   await button('See results').click()
   await button('Retry save').click()
   await heading('Lesson passed')
+  await page.locator('.sync-status').waitFor({ state: 'hidden' })
   await page.getByText(/13 of 14 characters correct/).waitFor()
   assert.equal(store.state().sessions.length, 1)
   assert.equal(store.state().sessions[0].hits, 9)
@@ -170,6 +172,8 @@ try {
   assert.equal(await button('Replay').count(), 0)
   await button('Check answer').click({ timeout: 10000 })
   await heading('Try again at a slower speed')
+  // The local result appears before the server confirms the score.
+  await page.locator('.sync-status').waitFor({ state: 'hidden' })
   assert.equal(store.state().sessions.at(-1).pool, 'ET')
   const sample = 'KMKMK MKMKM KMKMK MKMKM KMKMK'
   store.finish({
@@ -282,6 +286,7 @@ try {
   await phone.getByRole('heading', { name: 'Correct' }).waitFor()
   await phone.close()
   assert.deepEqual(errors, [])
+  await offlineChecks(browser)
   console.log('Browser checks passed')
 } catch (error) {
   console.error(await page.locator('body').innerText(), errors)

@@ -67,6 +67,21 @@ const fail = () => {
   throw RangeError('Invalid session. Check the exercise and try again.')
 }
 const within = (n, a, b) => Number.isInteger(n) && n >= a && n <= b
+
+// An offline session may arrive days later. The challenge seed still uses
+// the start day, while streaks and daily bonuses use the actual finish day.
+export function scoreAttempt(record, sessions, zone, now = Date.now()) {
+  const at = record.completedAt === undefined ? now : record.completedAt
+  if (!within(at, 0, 8640000000000000)) fail()
+  const completedAt = Math.min(at, now)
+  return { ...score(record, sessions, dayAt(completedAt, zone)), completedAt }
+}
+
+// Old summaries only have a day. Keep their original order within that day.
+export function byTime(a, b) {
+  return a.day.localeCompare(b.day) || (a.completedAt || 0) - (b.completedAt || 0)
+}
+
 export function score(record, sessions, day) {
   const { id, mode, rows, seconds, speed, spacing, lesson } = record
   if (

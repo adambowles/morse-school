@@ -80,30 +80,101 @@ export function Reference({ settings }) {
   )
 }
 
-export function Settings({ state, save }) {
-  const [settings, set] = useState(state.settings)
+const availability = {
+  installing: 'Preparing this device for offline practice…',
+  ready: 'Ready for offline practice',
+  https: 'Use an HTTPS address to open Morse School offline.',
+  unavailable: 'Offline launch is unavailable. Check your browser storage and reopen the app online.'
+}
+
+const settingNames = {
+  goal: 'Daily goal (min)',
+  advance: 'Auto-advance',
+  visual: 'Visual cues',
+  volume: 'Volume (%)',
+  pitch: 'Tone (Hz)',
+  speed: 'Character speed (WPM)',
+  spacing: 'Effective speed (WPM)',
+  keySpeed: 'Straight key (WPM)'
+}
+const display = (value) => (typeof value === 'boolean' ? (value ? 'On' : 'Off') : value)
+
+function downloadProfile(state) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.download = 'morse-school-' + state.day + '.json'
+  link.href = url
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+export function Settings({ state, school, shell, status }) {
+  const [form, set] = useState(null)
+  const { settings, revision } = form || state
   const [message, notify] = useState('')
-  const [revision, setRevision] = useState(state.revision)
   const [busy, setBusy] = useState(false)
   const change = (name, value) => {
-    set(update(settings, name, value))
+    set({ settings: update(settings, name, value), revision })
     notify('')
   }
   const props = { settings, change }
-  async function submit(e) {
-    e.preventDefault()
+  async function submit(keepMine) {
     setBusy(true)
     try {
-      setRevision(await save(settings, revision))
+      if (typeof keepMine === 'boolean') await school.resolveSettings(keepMine ? settings : null)
+      else await school.save(settings, revision)
+      set(null)
       notify('Saved')
-    } catch (error) {
-      notify(error.message)
+    } catch {
+      notify('Could not save your settings. Check your connection and device storage.')
     } finally {
       setBusy(false)
     }
   }
   return (
-    <form onSubmit={submit} className="narrow stack">
+    <form
+      className="narrow stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!status.conflict) submit()
+      }}
+    >
+      {status.conflict && (
+        <section className="panel">
+          <h2>Settings changed on another device</h2>
+          <p>Choose which settings to keep. Practice results sync either way.</p>
+          <table className="differences">
+            <thead>
+              <tr>
+                <th>Setting</th>
+                <th>Here</th>
+                <th>Server</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(settingNames).map(
+                ([key, label]) =>
+                  settings[key] !== status.conflict[key] && (
+                    <tr key={key}>
+                      <td>{label}</td>
+                      <td>{display(settings[key])}</td>
+                      <td>{display(status.conflict[key])}</td>
+                    </tr>
+                  )
+              )}
+            </tbody>
+          </table>
+          <div className="actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>
+              Keep this device’s settings
+            </button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => submit(false)}>
+              Use server settings
+            </button>
+          </div>
+          {message && message !== 'Saved' && <p role="alert">{message}</p>}
+        </section>
+      )}
       <section className="panel">
         <h2>Training</h2>
         <Slider {...props} name="goal" label="Daily goal" unit=" min" />
@@ -138,22 +209,27 @@ export function Settings({ state, save }) {
         </Listen>
       </section>
       <div className="actions">
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || !!status.conflict}>
           <Check size={18} />
           Save settings
         </button>
-        {message && <span role="status">{message}</span>}
+        {message && !status.conflict && (
+          <span role="status">
+            {message === 'Saved' && status.editing ? 'Saved on this device' : message}
+          </span>
+        )}
       </div>
       <section className="panel">
         <h2>Progress data</h2>
+        <p className="hint">{availability[status.storage ? shell : 'unavailable']}</p>
         <p>
-          Everyone using this server shares one training profile. Download a copy of your settings and
-          results.
+          Everyone using this server shares one training profile. Leave the app open when you reconnect to
+          sync your practice. The download includes results waiting to sync.
         </p>
-        <a className="secondary" download={'morse-school-' + state.day + '.json'} href="/api/state">
+        <button type="button" className="secondary" onClick={() => downloadProfile(state)}>
           <Download size={16} />
           Export data
-        </a>
+        </button>
       </section>
     </form>
   )
