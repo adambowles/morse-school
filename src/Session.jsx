@@ -176,11 +176,13 @@ function Receiving({ target, run, submit }) {
   function replay() {
     cancelAnimationFrame(frame.current)
     try {
-      const active = play(target, settings, () => {
+      const ended = () => {
         cancelAnimationFrame(frame.current)
         setPlaying(false)
         setLit(false)
-      })
+      }
+      // Speed tests and Survival are by ear alone, so they skip vibration as well as visual cues.
+      const active = play(target, settings, ended, replayAllowed)
       setError(false)
       setPlaying(true)
       if (settings.visual) {

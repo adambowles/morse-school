@@ -1,4 +1,5 @@
 import { plan } from '../shared/morse.mjs'
+import { stopVibration, vibrateKey, vibrateNotes } from './vibration.mjs'
 
 let ctx, current
 export function unlock() {
@@ -16,6 +17,7 @@ export function unlock() {
 
 export function silence() {
   if (!current) return
+  stopVibration()
   const { wave, gain, done } = current
   current = null
   gain.gain.cancelScheduledValues(ctx.currentTime)
@@ -35,6 +37,7 @@ function voice(settings, done) {
     wave.disconnect()
     gain.disconnect()
     if (current?.wave === wave) {
+      stopVibration()
       current = null
       done?.()
     }
@@ -44,7 +47,7 @@ function voice(settings, done) {
   return { wave, amplitude: gain.gain, level: settings.volume * 0.002 }
 }
 
-export function play(text, settings, done) {
+export function play(text, settings, done, vibrate = true) {
   const { notes, end } = plan(text, settings)
   const { wave, amplitude, level } = voice(settings, done)
   const origin = ctx.currentTime + 0.045
@@ -56,6 +59,7 @@ export function play(text, settings, done) {
     amplitude.linearRampToValueAtTime(0, t + duration)
   }
   wave.stop(origin + end + 0.005)
+  if (vibrate) vibrateNotes(notes, () => ctx.currentTime - origin)
   return () => {
     const elapsed = ctx.currentTime - origin
     return notes.some((n) => elapsed >= n.start && elapsed < n.start + n.duration)
@@ -66,5 +70,7 @@ export function keyDown(settings) {
   const { amplitude, level, wave } = voice(settings)
   amplitude.linearRampToValueAtTime(level, ctx.currentTime + 0.004)
   // A lost pointer or suspended page must never leave an indefinite sidetone.
-  wave.stop(ctx.currentTime + 2)
+  const limit = 2
+  wave.stop(ctx.currentTime + limit)
+  vibrateKey(limit * 1000)
 }

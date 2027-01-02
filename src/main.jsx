@@ -21,6 +21,7 @@ import { Settings, Reference } from './Tools.jsx'
 import { Session, Results } from './Session.jsx'
 import { Bar, modeTitle } from './ui.jsx'
 import { silence } from './audio.mjs'
+import { stopVibration } from './vibration.mjs'
 import { checkShell, installShell } from './local.mjs'
 import { createSchool } from './sync.mjs'
 import { SyncStatus } from './SyncStatus.jsx'
@@ -114,8 +115,9 @@ function App() {
       if (!document.hidden) school.sync()
     }
     const show = () => {
-      check()
-      if (!document.hidden) checkShell()
+      if (document.hidden) return stopVibration()
+      school.sync()
+      checkShell()
     }
     window.addEventListener('online', check)
     window.addEventListener('offline', school.disconnect)
