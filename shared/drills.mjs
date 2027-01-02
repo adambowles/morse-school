@@ -11,6 +11,8 @@ export const modes = {
   benchmark: 'Speed test',
   survival: 'Survival'
 }
+export const endlessModes = ['listen', 'send', 'words', 'calls', 'review']
+export const batchSize = 20
 
 const words = `
 AM AN AS AT BE BY DO GO HE IF IN IS IT ME MY NO OF ON OR SO TO UP US WE

@@ -52,6 +52,79 @@ async function checkIcons() {
     if (sizes) assert.equal(dimensions, sizes, src)
   }
 }
+async function endlessChecks() {
+  const total = store.state().sessions.length
+  const saved = () => store.state().sessions.slice(total)
+  const answer = async (count) => {
+    for (let i = 0; i < count; i++) {
+      await button('Replay').waitFor()
+      const { questions, rows } = await draft()
+      await page.keyboard.press(questions[rows.length])
+      await heading('Correct')
+      await page.keyboard.press('Enter')
+    }
+  }
+  await view('practice')
+  await page.locator('.drill', { hasText: 'Endless' }).click()
+  await page.getByLabel('Activity').selectOption('Listening')
+  await button('Start practice').click()
+  await button('Skip').click()
+  await button('Next').click()
+  await answer(21)
+  await page.getByText('22 answered · 21 in a row').waitFor()
+  // The first 20 are saved while practice carries on.
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('school.draft.v1')).rows.length === 2)
+  assert.deepEqual(
+    saved().map((s) => s.rounds),
+    [20]
+  )
+  // Close and reopen part-way through the second batch.
+  await page.reload()
+  await view('dashboard')
+  await page.getByText('22 answered in endless practice').waitFor()
+  await button('Resume').click()
+  await answer(1)
+  await page.setViewportSize({ width: 320, height: 820 })
+  await page.getByText('23 answered · 22 in a row').waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+  await page.setViewportSize({ width: 1350, height: 900 })
+  await button('Finish').click()
+  await page.getByText(/^Listening · 22 of 23 correct/).waitFor()
+  assert.equal(await page.locator('.miss').count(), 1)
+  assert.equal(await draft(), null)
+  await page.locator('.sync-status').waitFor({ state: 'hidden' })
+  assert.deepEqual(
+    saved().map((s) => [s.rounds, s.best]),
+    [
+      [20, 19],
+      [3, 22]
+    ]
+  )
+  await view('progress')
+  const row = page.locator('tbody tr').first()
+  assert.match(await row.innerText(), /Listening · Endless[\s\S]*95%/)
+  assert.equal(await page.locator('tbody tr', { hasText: 'Endless' }).count(), 1)
+  // Leaving without finishing keeps the answers when another session starts.
+  await view('practice/endless/send')
+  assert.equal(await page.getByLabel('Activity').inputValue(), 'send')
+  await page.getByLabel('Character set').selectOption('Custom')
+  await page.getByPlaceholder('e.g. KMURS').fill('E')
+  await button('Start practice').click()
+  await page.keyboard.press('Space', { delay: 55 })
+  await button('Check answer').click()
+  await heading('Correct')
+  await view('practice/endless')
+  await button('Start practice').click()
+  await button('Replay').waitFor()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('school.draft.v1')).mode === 'listen')
+  await page.waitForTimeout(200)
+  assert.deepEqual([saved().length, saved().at(-1).mode, saved().at(-1).rounds], [3, 'send', 1])
+  // Nothing answered, so there is nothing to score.
+  await button('Finish').click()
+  await heading('Dashboard')
+  assert.equal(await draft(), null)
+  assert.equal(saved().length, 3)
+}
 // Chromium has no audio session. Safari needs one set to play in silent mode.
 await page.addInitScript(() => {
   Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })
@@ -235,6 +308,11 @@ try {
   await page.getByLabel('Your answer').fill(answer.toLowerCase())
   await page.keyboard.press('Enter')
   await heading('Correct')
+  await button('Pause').click()
+  page.once('dialog', (d) => d.accept())
+  await button('Discard').click()
+  await heading('Dashboard')
+  await endlessChecks()
   await view('reference')
   await page.getByLabel('Input format').selectOption('morse')
   await page.getByLabel('Message').fill('... --- ...')
@@ -252,6 +330,7 @@ try {
       'practice',
       'practice/listen',
       'practice/words',
+      'practice/endless',
       'practice/benchmark',
       'reference',
       'progress',

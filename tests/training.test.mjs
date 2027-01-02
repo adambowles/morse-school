@@ -16,6 +16,7 @@ import {
   validSettings
 } from '../shared/morse.mjs'
 import { fewestWords, prompts, reviewPool, seeded, wordList } from '../shared/drills.mjs'
+import { combo, endlessPrompts, joined, misses, nextBatch } from '../shared/endless.mjs'
 import { align, dayAt, poolKey, progress, score, shiftDay } from '../shared/progress.mjs'
 
 const day = '2026-12-29'
@@ -215,6 +216,75 @@ test('word copy only uses characters from the chosen set', () => {
       assert.ok([...word].every((c) => pool.includes(c)))
   }
   assert.ok(wordList('phrases', letters).includes('GOOD MORNING'))
+})
+test('endless practice keeps supplying full batches, even from a short word list', () => {
+  const random = seeded('endless')
+  const pool = course(6)
+  const few = wordList('short', pool)
+  assert.ok(few.length < 20)
+  let previous
+  for (let i = 0; i < 50; i++) {
+    const batch = endlessPrompts({ mode: 'words', level: 'short', pool }, previous, random)
+    assert.equal(batch.length, 20)
+    assert.ok(batch.every((word, j) => few.includes(word) && word !== (j ? batch[j - 1] : previous)))
+    previous = batch.at(-1)
+  }
+  assert.throws(() => endlessPrompts({ mode: 'words', level: 'short', pool: 'KM' }), RangeError)
+  for (const mode of ['listen', 'send', 'calls', 'review'])
+    assert.equal(endlessPrompts({ mode, pool: 'KM' }, '', random).length, 20)
+})
+test('endless batches score as one run, with correct answers in a row carried across', () => {
+  const random = seeded('run')
+  const id = (n) => n.toString(16).padStart(32, '0')
+  const endless = { series: id(1), size: 1, level: 'short', answered: 0, combo: 0, missed: [] }
+  let run = { mode: 'listen', pool: 'KM', lesson: 1, id: id(1), rows: [], seconds: 0, endless }
+  run.questions = endlessPrompts({ ...run, ...endless }, '', random)
+  const sessions = []
+  const wrong = [3, 45]
+  for (let i = 0; i < 50; i++) {
+    const target = run.questions[run.rows.length]
+    run.rows.push({ target, answer: wrong.includes(i) ? '' : target })
+    run.seconds += 2
+    if (run.rows.length === 20 || i === 49) {
+      const record = { ...run, speed: 20, spacing: 8, series: endless.series }
+      sessions.push(score(record, sessions, day))
+      assert.equal(sessions.at(-1).combo, combo(run))
+      if (i < 49) run = nextBatch(run, id(i), random)
+    }
+  }
+  assert.deepEqual(
+    sessions.map((s) => [s.rounds, s.best, s.xp]),
+    [
+      [20, 16, 38],
+      [20, 36, 50],
+      [10, 41, 18]
+    ]
+  )
+  assert.equal(progress(sessions, day).best, 41)
+  const other = score(session('listen', { pool: 'K' }), [], day)
+  const [whole, separate] = joined([...sessions, other])
+  assert.deepEqual(
+    [whole.rounds, whole.hits, whole.seconds, whole.best, whole.xp],
+    [50, 48, 100, 41, sessions.reduce((n, s) => n + s.xp, 0)]
+  )
+  assert.deepEqual(separate, other)
+  assert.equal(sessions[0].rounds, 20)
+  // A miss carries over once per prompt, so it still fits in one drill.
+  const missed = misses(run)
+  assert.equal(new Set(missed.map((row) => row.target)).size, missed.length)
+  assert.ok(missed.length > 0 && missed.every((row) => row.answer === ''))
+})
+test('only drills can be endless, and a run keeps to one activity', () => {
+  const series = 'a'.repeat(32)
+  const first = score({ ...session('listen'), series }, [], day)
+  assert.throws(() => score({ ...session('send'), series }, [first], day), RangeError)
+  for (const mode of ['lesson', 'daily', 'benchmark', 'survival'])
+    assert.throws(() => score({ ...session(mode), series }, [], day), RangeError)
+  for (const bad of ['', 'A'.repeat(32), 7, null])
+    assert.throws(() => score({ ...session('listen'), series: bad }, [], day), RangeError)
+  assert.equal('series' in score(session('listen'), [], day), false)
+  // Ten perfect prompts earn the bonus as a session, but not as the tail of an endless run.
+  assert.equal(score(session('listen'), [], day).xp - first.xp, 10)
 })
 test('deletions and insertions preserve subsequent correct letters', () => {
   assert.deepEqual(align('ABC', 'AC'), [

@@ -918,6 +918,9 @@ th {
 .room .bar {
   margin-bottom: 9px;
 }
+.room .between + .hint {
+  margin-top: 16px;
+}
 .room .panel {
   margin-top: 24px;
   text-align: center;

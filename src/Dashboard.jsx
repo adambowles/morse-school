@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { course, lessons, introduced } from '../shared/morse.mjs'
 import { finished, fewestWords, wordList } from '../shared/drills.mjs'
+import { answered } from '../shared/endless.mjs'
 import { shiftDay } from '../shared/progress.mjs'
 import { Bar, DrillLink, modeTitle, percent, Begin } from './ui.jsx'
 import { Station } from './Station.jsx'
@@ -113,7 +114,7 @@ export function Hero({ p }) {
   )
 }
 
-export function Dashboard({ state, p, draft, resume, discard }) {
+export function Dashboard({ state, p, draft, resume, discard, finish }) {
   const words = wordList('short', course(p.practiceLesson)).length >= fewestWords
   const next = p.weak.length ? 'review' : words ? 'words' : 'survival'
   return (
@@ -123,14 +124,22 @@ export function Dashboard({ state, p, draft, resume, discard }) {
           <div>
             <strong>{modeTitle(draft)}</strong>
             <small>
-              {draft.rows.length} of {draft.questions.length} answered on this device
+              {draft.endless
+                ? answered(draft) + ' answered in endless practice'
+                : draft.rows.length + ' of ' + draft.questions.length + ' answered on this device'}
             </small>
           </div>
-          <button className="text" onClick={discard}>
-            Discard
-          </button>
+          {draft.endless ? (
+            <button className="text" onClick={() => finish(draft)}>
+              Finish
+            </button>
+          ) : (
+            <button className="text" onClick={discard}>
+              Discard
+            </button>
+          )}
           <Begin settings={draft.settings} onStart={resume}>
-            {finished(draft) ? 'Retry save' : 'Resume'}
+            {finished(draft) && !draft.endless ? 'Retry save' : 'Resume'}
           </Begin>
         </div>
       )}

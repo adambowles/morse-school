@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Award, LockKeyhole, ArrowRight } from 'lucide-react'
 import { letters, numbers, punctuation, order } from '../shared/morse.mjs'
+import { joined } from '../shared/endless.mjs'
 import { poolKey, shiftDay } from '../shared/progress.mjs'
 import { Bar, duration, modeTitle, percent } from './ui.jsx'
 
@@ -14,6 +15,7 @@ function setLabel(pool) {
 
 export function Progress({ p, state }) {
   const [limit, setLimit] = useState(10)
+  const history = joined(state.sessions)
   const days = Array.from({ length: 14 }, (_, i) => shiftDay(state.day, i - 13))
   const max = Math.max(state.settings.goal * 60, ...days.map((d) => p.days[d] || 0))
   return (
@@ -106,7 +108,7 @@ export function Progress({ p, state }) {
       </section>
       <section className="panel">
         <h2>Session history</h2>
-        {!state.sessions.length ? (
+        {!history.length ? (
           <p>Your first finished session will appear here.</p>
         ) : (
           <>
@@ -120,7 +122,7 @@ export function Progress({ p, state }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {state.sessions
+                  {history
                     .slice(-limit)
                     .reverse()
                     .map((s) => (
@@ -128,6 +130,7 @@ export function Progress({ p, state }) {
                         <td>
                           {modeTitle(s)}
                           {s.pool && ' · ' + setLabel(s.pool)}
+                          {s.series && ' · Endless'}
                         </td>
                         <td>{s.day}</td>
                         <td>{s.spacing}</td>
@@ -139,7 +142,7 @@ export function Progress({ p, state }) {
                 </tbody>
               </table>
             </div>
-            {state.sessions.length > limit && (
+            {history.length > limit && (
               <button className="secondary" onClick={() => setLimit(limit + 20)}>
                 Show more
               </button>

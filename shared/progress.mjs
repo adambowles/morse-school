@@ -1,5 +1,5 @@
 import { codes, course, introduced, lessons, order, decode } from './morse.mjs'
-import { modes, prompts, survivalSize } from './drills.mjs'
+import { batchSize, endlessModes, modes, prompts, survivalSize } from './drills.mjs'
 
 export const dayAt = (time, zone) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(time)
 export function shiftDay(day, offset) {
@@ -93,7 +93,7 @@ export function score(record, sessions, day) {
     !within(speed, 5, 40) ||
     !within(spacing, 3, speed) ||
     !Array.isArray(rows) ||
-    !within(rows.length, 1, 20)
+    !within(rows.length, 1, batchSize)
   )
     fail()
   const guided = mode === 'lesson'
@@ -123,9 +123,20 @@ export function score(record, sessions, day) {
     if (pool.length !== record.pool.length || [...rows[0].target].some((c) => c !== ' ' && !pool.includes(c)))
       fail()
   }
+  // Endless practice arrives in batches. Correct answers in a row carry on from the one before.
+  const { series } = record
+  const previous = series && sessions.findLast((s) => s.series === series)
+  if (
+    series !== undefined &&
+    (typeof series !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(series) ||
+      !endlessModes.includes(mode) ||
+      (previous && previous.mode !== mode))
+  )
+    fail()
   const stats = {}
   let hits = 0,
-    combo = 0,
+    combo = previous?.combo || 0,
     best = 0,
     matched = 0,
     total = 0
@@ -169,12 +180,14 @@ export function score(record, sessions, day) {
   const passed = guided && accurate({ matched, total })
   const newLesson = passed && !sessions.some((s) => s.passed && s.lesson === lesson)
   const bonus = daily && day === record.day && hits >= 8 && !sessions.some((s) => s.day === day && s.bonus)
-  const xp = matched * 2 + (matched === total ? 10 : 0) + (newLesson ? 30 : 0) + (bonus ? 50 : 0)
+  const perfect = matched === total && (!series || rows.length === batchSize)
+  const xp = matched * 2 + (perfect ? 10 : 0) + (newLesson ? 30 : 0) + (bonus ? 50 : 0)
   return {
     id,
     day,
     mode,
     ...(pool && { pool }),
+    ...(series && { series, combo }),
     lesson: guided ? lesson : null,
     speed,
     spacing,
