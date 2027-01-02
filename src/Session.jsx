@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { codes, markFor, normalise, decode, lessons } from '../shared/morse.mjs'
 import { finished, lives } from '../shared/drills.mjs'
+import { answered, combo, joined, misses } from '../shared/endless.mjs'
 import { accurate, correct, pairs, progress } from '../shared/progress.mjs'
 import { play, silence, keyDown, unlock } from './audio.mjs'
 import { Bar, Pattern, Listen, duration, percent, modeTitle } from './ui.jsx'
@@ -320,19 +321,20 @@ function Feedback({ row, run, next, last }) {
   )
 }
 
-export function Session({ initial, save, exit, finish }) {
+export function Session({ initial, save, exit, finish, roll }) {
   const [run, setRun] = useState(initial)
   const [feedback, setFeedback] = useState(false)
   const [paused, setPaused] = useState(false)
   // Answering time for this prompt, kept across pauses. A null start means stopped.
   const clock = useRef({ spent: initial.spent || 0, start: performance.now() })
   const lock = useRef(false)
+  const rolling = useRef(false)
+  const held = useRef(false)
   const test = run.mode === 'benchmark'
   const i = run.rows.length - Number(feedback)
   const survival = run.mode === 'survival'
-  const last = finished(run)
+  const last = finished(run) && !run.endless
   const target = run.questions[i]
-  const combo = run.rows.length - 1 - run.rows.findLastIndex((row) => !correct(row, run.mode))
   function stopClock() {
     const { spent, start } = clock.current
     const running = start === null ? 0 : (performance.now() - start) / 1000
@@ -346,22 +348,32 @@ export function Session({ initial, save, exit, finish }) {
     const seconds = run.seconds + stopClock()
     clock.current.spent = 0
     const updated = { ...run, rows: [...run.rows, { target, answer }], seconds, spent: 0 }
-    if (finished(updated)) updated.completedAt = Date.now()
+    // Endless practice can stop after any answer, and counts on the day of the last one.
+    if (finished(updated) || run.endless) updated.completedAt = Date.now()
     setRun(updated)
     save(updated)
     if (test) return finish(updated)
     setFeedback(true)
   }
-  function next() {
+  async function next() {
     silence()
     if (last) return finish(run)
-    clock.current = { spent: 0, start: performance.now() }
+    if (finished(run)) {
+      if (rolling.current) return
+      rolling.current = true
+      const more = await roll(run)
+      rolling.current = false
+      if (!more) return
+      setRun(more)
+    }
+    clock.current = { spent: 0, start: held.current ? null : performance.now() }
     lock.current = false
     setFeedback(false)
   }
   function pause() {
     silence()
     stopClock()
+    held.current = true
     setPaused(true)
   }
   useEffect(() => {
@@ -397,16 +409,26 @@ export function Session({ initial, save, exit, finish }) {
               <Heart key={n} size={17} fill={lives(run.rows) > n ? 'currentColor' : 'none'} />
             ))}
           </span>
+        ) : run.endless ? (
+          <button className="secondary" onClick={() => rolling.current || finish(run)}>
+            <Check size={17} /> Finish
+          </button>
         ) : (
           <span className="combo">
             <Zap size={17} />
-            {combo} in a row
+            {combo(run)} in a row
           </span>
         )}
       </div>
-      <Bar value={run.rows.length} max={run.questions.length} label="Session progress" />
+      {!run.endless && <Bar value={run.rows.length} max={run.questions.length} label="Session progress" />}
       <div className="between hint">
-        <span>{test ? 'Speed test' : i + 1 + ' of ' + run.questions.length}</span>
+        <span>
+          {test
+            ? 'Speed test'
+            : run.endless
+              ? answered(run) + ' answered · ' + combo(run) + ' in a row'
+              : i + 1 + ' of ' + run.questions.length}
+        </span>
         <span>
           {run.mode === 'send' ? run.settings.keySpeed : run.settings.speed + ' / ' + run.settings.spacing}{' '}
           WPM
@@ -422,29 +444,34 @@ export function Session({ initial, save, exit, finish }) {
                 await unlock()
                 // During feedback the clock waits for the next prompt.
                 if (!lock.current) clock.current.start = performance.now()
+                held.current = false
                 setPaused(false)
               }}
             >
               <Play size={17} />
               Resume
             </button>
-            <button
-              className="secondary"
-              onClick={() => {
-                save({ ...run, spent: clock.current.spent })
-                exit(false)
-              }}
-            >
-              Save and exit
-            </button>
-            <button
-              className="text"
-              onClick={() => {
-                if (confirm('Discard this session?')) exit(true)
-              }}
-            >
-              Discard
-            </button>
+            {!run.endless && (
+              <>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    save({ ...run, spent: clock.current.spent })
+                    exit(false)
+                  }}
+                >
+                  Save and exit
+                </button>
+                <button
+                  className="text"
+                  onClick={() => {
+                    if (confirm('Discard this session?')) exit(true)
+                  }}
+                >
+                  Discard
+                </button>
+              </>
+            )}
           </div>
         ) : feedback ? (
           <Feedback row={run.rows.at(-1)} {...{ run, next, last }} />
@@ -459,8 +486,11 @@ export function Session({ initial, save, exit, finish }) {
 }
 
 export function Results({ run, state, done, restart, retry, failure, children }) {
-  const session = state.sessions.find((s) => s.id === run.id)
-  if (!session)
+  const batches = state.sessions.filter(
+    (s) => s.id === run.id || (run.endless && s.series === run.endless.series)
+  )
+  const [session] = joined(batches)
+  if (!session || (run.rows.length && !batches.some((s) => s.id === run.id)))
     return (
       <main className="room">
         <section className="panel">
@@ -481,14 +511,14 @@ export function Results({ run, state, done, restart, retry, failure, children })
       </main>
     )
   const before = progress(
-    state.sessions.filter((s) => s.id !== run.id),
+    state.sessions.filter((s) => !batches.includes(s)),
     state.day
   )
   const p = progress(state.sessions, state.day)
   const earned = p.medals.filter((m, i) => m[2] && !before.medals[i][2])
   const { mode, hits, rounds, matched, total, bonus, passed, lesson } = session
   const test = mode === 'benchmark'
-  const missed = run.rows.filter((r) => !correct(r, mode))
+  const missed = misses(run)
   const resultLine = test
     ? session.spacing + ' WPM'
     : mode === 'lesson'

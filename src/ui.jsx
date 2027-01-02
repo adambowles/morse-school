@@ -11,7 +11,8 @@ import {
   Trophy,
   ChevronRight,
   ArrowRight,
-  Heart
+  Heart,
+  Infinity as Endless
 } from 'lucide-react'
 import { codes, ranges } from '../shared/morse.mjs'
 import { modes } from '../shared/drills.mjs'
@@ -24,13 +25,15 @@ export const duration = (n) =>
     : n < 3600
       ? Math.floor(n / 60) + 'm ' + (n % 60) + 's'
       : Math.floor(n / 3600) + 'h ' + Math.floor((n % 3600) / 60) + 'm'
-export const modeTitle = (s) => (s.mode === 'lesson' ? 'Lesson ' + s.lesson : modes[s.mode])
+export const modeTitle = (s) => (s.mode === 'lesson' ? 'Lesson ' + s.lesson : titles[s.mode])
+const titles = { ...modes, endless: 'Endless' }
 export const details = {
   listen: [Headphones, 'mint', 'Recognise characters and groups by ear'],
   send: [Radio, 'blue', 'Tap out Morse with a straight key'],
   words: [BookOpenText, 'gold', 'Copy everyday words and phrases'],
   calls: [AudioLines, 'blue', 'Copy simulated radio call signs'],
   review: [Target, 'rose', 'Revisit the sounds you find tricky'],
+  endless: [Endless, 'gold', 'Keep practising until you choose to stop'],
   benchmark: [Gauge, 'mint', 'Copy 25 characters in one transmission'],
   survival: [Heart, 'rose', 'Three lives, longer groups, no replays'],
   daily: [Trophy, 'gold', 'Score 8 out of 10 to earn 50 bonus XP']
@@ -44,7 +47,7 @@ export function DrillLink({ mode }) {
         <Icon size={23} />
       </span>
       <span>
-        <strong>{modes[mode]}</strong>
+        <strong>{titles[mode]}</strong>
         <small>{desc}</small>
       </span>
       <ChevronRight size={19} />

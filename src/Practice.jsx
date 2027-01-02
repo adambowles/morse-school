@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Lightbulb, ArrowRight } from 'lucide-react'
 import { course, introduced, letters, numbers, order, punctuation } from '../shared/morse.mjs'
-import { fewestWords, prompts, reviewPool, wordList } from '../shared/drills.mjs'
+import { endlessModes, fewestWords, modes, prompts, reviewPool, wordList } from '../shared/drills.mjs'
+import { endlessPrompts } from '../shared/endless.mjs'
 import { poolKey } from '../shared/progress.mjs'
 import { Listen, Slider, Speed, update, Begin, DrillLink, details } from './ui.jsx'
 
@@ -10,7 +11,7 @@ export function Practice({ p }) {
     <div className="columns">
       <section className="panel practice-list">
         <h2>Drills</h2>
-        {['listen', 'send', 'words', 'calls', 'review', 'benchmark', 'survival', 'daily'].map((mode) => (
+        {[...endlessModes, 'endless', 'benchmark', 'survival', 'daily'].map((mode) => (
           <DrillLink key={mode} mode={mode} />
         ))}
       </section>
@@ -65,7 +66,10 @@ const descriptions = {
     'You get one play of five groups of five. Type as you listen. Spaces are optional. Score at least 90% to record this effective speed.'
 }
 
-export function Setup({ mode, lesson, p, state, start }) {
+export function Setup({ mode: drill, activity, lesson, p, state, start }) {
+  const endless = drill === 'endless'
+  const [chosen, choose] = useState(endlessModes.includes(activity) ? activity : 'listen')
+  const mode = endless ? chosen : drill
   const [set, setPool] = useState('Course')
   const [custom, setCustom] = useState('')
   const [size, setSize] = useState(1)
@@ -106,8 +110,11 @@ export function Setup({ mode, lesson, p, state, start }) {
   const counts = [5, 10, 15, 20].filter((n) => n <= available)
   const count = Math.min(wanted, counts.at(-1))
   const launch = () => {
-    const questions = prompts({ mode, lesson, day: state.day, pool, size, count, level, weak: p.weak })
+    const questions = endless
+      ? endlessPrompts({ mode, lesson, pool, size, level })
+      : prompts({ mode, lesson, day: state.day, pool, size, count, level, weak: p.weak })
     start({
+      endless: endless ? { size, level } : undefined,
       mode,
       lesson,
       pool,
@@ -123,7 +130,7 @@ export function Setup({ mode, lesson, p, state, start }) {
         {guided ? 'All lessons' : 'All drills'}
       </a>
       <section className="panel setup">
-        <h2>{guided ? 'Learn ' + [...group].join(' and ') : details[mode][2]}</h2>
+        <h2>{guided ? 'Learn ' + [...group].join(' and ') : details[drill][2]}</h2>
         {guided && (
           <>
             <p>Play each sound a few times. Listen to its rhythm without counting dots and dashes.</p>
@@ -139,7 +146,26 @@ export function Setup({ mode, lesson, p, state, start }) {
             )}
           </>
         )}
+        {endless && (
+          <label className="field">
+            Activity
+            <select
+              value={mode}
+              onChange={(e) => {
+                choose(e.target.value)
+                setPool('Course')
+              }}
+            >
+              {endlessModes.map((m) => (
+                <option key={m} value={m}>
+                  {modes[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <p>{descriptions[mode]}</p>
+        {endless && <p>Keep going until you tap Finish. Every 20 prompts are saved as you go.</p>}
         {mode === 'survival' && <p className="rose">Personal best · {p.survivalBest} correct</p>}
         {best && <p className="mint">Best with this set · {best} WPM</p>}
         {daily && p.bonus && <p className="mint">You earned today’s bonus. Play again for practice.</p>}
@@ -216,7 +242,7 @@ export function Setup({ mode, lesson, p, state, start }) {
             alphabet.
           </p>
         )}
-        {!guided && !test && !daily && mode !== 'survival' && counts.length > 0 && (
+        {!endless && !guided && !test && !daily && mode !== 'survival' && counts.length > 0 && (
           <label className="field">
             Prompts
             <select value={count} onChange={(e) => setCount(+e.target.value)}>
